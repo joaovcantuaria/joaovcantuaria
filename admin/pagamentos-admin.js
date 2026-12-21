@@ -4,7 +4,7 @@
 // ========================================
 
 // Nome da Edge Function como publicada no Supabase
-const PG_FUNCAO = 'pg-links';
+const PG_FUNCAO = 'clever-handler'; // codigo: supabase/functions/pg-links
 
 let pgLinks = [];
 

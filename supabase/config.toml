@@ -4,6 +4,7 @@ project_id = "gzetvnqnqmjrkcfsjxyk"
 #   rt-gerar    -> dynamic-action
 #   rt-checkout -> super-handler
 #   rt-webhook  -> swift-responder
+#   pg-links    -> clever-handler
 # As funcoes conferem o login por conta propria (o site usa a chave publica).
 # Todas publicadas com "Verify JWT" desligado.
 [functions.rt-gerar]

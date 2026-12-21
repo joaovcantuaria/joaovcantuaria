@@ -1,15 +1,15 @@
 // ========================================
 // LINKS DE PAGAMENTO (cartao de credito via Mercado Pago Checkout Pro)
-// Publicar no Supabase com o nome exato: pg-links  (Verify JWT desligado)
+// Publicada no Supabase no endereco clever-handler  (Verify JWT desligado)
 //
 // Painel admin (com login de admin):
 //   {"acao":"criar","descricao":"...","valor":350,"max_parcelas":6,"cliente_nome":"...","cliente_email":"...","validade_dias":7}
 //   {"acao":"cancelar","id":"<uuid>"}
-// Mercado Pago (aviso de pagamento): POST /functions/v1/pg-links?origem=mp
+// Mercado Pago (aviso de pagamento): POST /functions/v1/clever-handler?origem=mp
 // ========================================
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const NOME_FUNCAO = 'pg-links';
+const NOME_FUNCAO = 'clever-handler'; // endereco (slug) no Supabase; "pg-links" e so o nome de exibicao
 const SITE = 'https://www.joaovcantuaria.com';
 const ALLOWED_ORIGINS = [SITE, 'https://joaovcantuaria.com'];
 
