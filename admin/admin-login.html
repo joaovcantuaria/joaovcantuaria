@@ -56,7 +56,8 @@
     </div>
 
     <!-- Supabase SDK -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Hospedado no proprio site: bloqueadores (ex.: Avast AntiTrack) impedem scripts de CDN de ler a sessao -->
+    <script src="/vendor/supabase-2.120.1.js"></script>
     
     <script>
         // Inicializar Supabase
@@ -140,6 +141,14 @@
                 }
 
                 if (!adminData) {
+                    // Sem sessao logo apos o login = navegador/extensao bloqueou o armazenamento, nao falta de permissao
+                    const { data: { session } } = await supabase.auth.getSession();
+                    if (!session) {
+                        showMsg('Seu navegador bloqueou a sessao de login. Desative extensoes de privacidade para este site e tente de novo.', 'error');
+                        btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Acessar Painel';
+                        btn.disabled = false;
+                        return;
+                    }
                     console.log('5. NAO e admin - fazendo signOut');
                     await supabase.auth.signOut();
                     showMsg('Acesso negado. Este email nao tem permissao de administrador.', 'error');
