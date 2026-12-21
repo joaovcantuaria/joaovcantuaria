@@ -194,6 +194,7 @@ function desenharAlbum() {
                 ${publicado ? `<button type="button" class="btn-action-primary" onclick="convidar()"><i class="fas fa-paper-plane"></i> Enviar ao cliente</button>`
                     : `<button type="button" class="btn-action-primary" onclick="mudarStatusAlbum('publicado')"><i class="fas fa-rocket"></i> ${a.status === 'encerrado' ? 'Reabrir' : 'Publicar'}</button>`}
                 <button type="button" class="btn-cancel" onclick="abrirFormAlbum('${a.id}')"><i class="fas fa-pen"></i> Editar</button>
+                ${galeria.fotos.length ? '<button type="button" class="btn-cancel" onclick="trocarMarcaAlbum()"><i class="fas fa-droplet"></i> Trocar marca</button>' : ''}
                 ${publicado ? `<button type="button" class="btn-cancel" onclick="mudarStatusAlbum('encerrado')"><i class="fas fa-lock"></i> Encerrar</button>` : ''}
                 <button type="button" class="btn-cancel perigo" onclick="excluirAlbum()" aria-label="Excluir álbum"><i class="fas fa-trash"></i></button>
             </div>
@@ -204,6 +205,43 @@ function desenharAlbum() {
 }
 
 function trocarAba(k) { galeria.aba = k; desenharAlbum(); }
+
+// Troca a marca das fotos que ja subiram. As fotos sao as mesmas no banco, entao
+// link, escolhas e observacoes ficam. Nada muda ate as originais serem escolhidas.
+function trocarMarcaAlbum() {
+    if (envio.rodando) { showToast(`Espere terminar o envio de "${envio.album.titulo}".`, 'error'); return; }
+    const a = galeria.album;
+    abrirEditorMarca({ config: a.marca, album: { titulo: a.titulo, salvar: (cfg, proximos) => aplicarMarcaNova(a, cfg, proximos) } });
+}
+
+async function aplicarMarcaNova(a, cfg, proximos) {
+    if (!await confirmar('Agora escolha as fotos originais deste álbum, as mesmas que você enviou. Pode selecionar todas de uma vez.', { ok: 'Escolher fotos' })) return;
+    try {
+        const escolhidas = await escolherFotos();
+        if (!escolhidas.length) return; // o editor continua aberto
+        const fotos = await buscarFotosAlbum(a.id), pares = casarFotos(fotos, escolhidas);
+        if (!pares.length) { showToast('Nenhuma dessas fotos está neste álbum. Escolha os mesmos arquivos que você enviou.', 'error'); return; }
+        const faltam = fotos.length - pares.length, fora = escolhidas.length - pares.length;
+        if (faltam && !await confirmar(`Reconheci ${pares.length} de ${plural(fotos.length, 'foto', 'fotos')}. ${faltam === 1 ? 'A que falta fica' : `As outras ${faltam} ficam`} com a marca antiga até você completar. Começar assim?`, { ok: 'Começar' })) return;
+        if (envio.rodando) { showToast(`Espere terminar o envio de "${envio.album.titulo}".`, 'error'); return; }
+
+        const { versao: _, ...limpa } = cfg, marca = { ...limpa, versao: Date.now().toString(36) };
+        const { error } = await supabase.from('gal_albuns').update({ marca }).eq('id', a.id);
+        if (error) throw error;
+        if (proximos) {
+            const r = await supabase.from('gal_marca').upsert({ id: 1, config: limpa, updated_at: new Date().toISOString() });
+            if (r.error) showToast('A marca dos próximos álbuns não foi salva: ' + erroAmigavel(r.error), 'error');
+        }
+        closeModal(true);
+        // Esquece o envio anterior deste album: aquelas fotos precisam ir de novo
+        if (envio.album?.id === a.id) { envio.album = null; envio.itens = new Map(); }
+        await regravarMarca({ ...a, marca }, pares);
+        if (fora) showToast(`${plural(fora, 'arquivo escolhido não é', 'arquivos escolhidos não são')} deste álbum e não ${fora === 1 ? 'foi usado' : 'foram usados'}.`);
+        galeria.aba = 'fotos';
+        galeria.filtro = 'todas';
+        await abrirAlbum(a.id);
+    } catch (e) { showToast(erroAmigavel(e), 'error'); }
+}
 
 async function mudarStatusAlbum(status) {
     const a = galeria.album;
@@ -270,6 +308,7 @@ async function apagarArquivos(pasta) {
 function estadoFoto(f) {
     const i = envio.album?.id === f.album_id ? envio.itens.get(f.id) : null;
     if (i) return i;
+    if (f.status === 'enviada' && !marcaEmDia(galeria.album, f)) return { estado: 'marca', progresso: 0, erro: '' };
     return { estado: f.status === 'enviada' ? 'enviada' : f.status === 'erro' ? 'erro' : 'faltando', progresso: f.status === 'enviada' ? 100 : 0, erro: f.erro || '' };
 }
 
@@ -333,7 +372,7 @@ function atualizarEnvioNaTela() {
     const grade = document.getElementById('fotoGrade');
     if (!grade || !galeria.album) return;
     const cont = { enviadas: 0, faltam: 0, falhas: 0 };
-    const rotulos = { fila: 'Na fila', preparando: 'Gravando marca', enviando: 'Enviando', aguardando: 'Tentando de novo', faltando: 'Falta enviar', erro: 'Falhou', enviada: '' };
+    const rotulos = { fila: 'Na fila', preparando: 'Gravando marca', enviando: 'Enviando', aguardando: 'Tentando de novo', faltando: 'Falta enviar', marca: 'Marca antiga', erro: 'Falhou', enviada: '' };
     galeria.fotos.forEach(f => {
         const e = estadoFoto(f);
         cont[e.estado === 'enviada' ? 'enviadas' : e.estado === 'erro' ? 'falhas' : 'faltam']++;
@@ -343,13 +382,13 @@ function atualizarEnvioNaTela() {
         q.querySelector('.foto-estado').textContent = e.estado === 'enviando' ? `${e.progresso}%` : rotulos[e.estado];
         q.querySelector('.foto-estado').title = e.erro || '';
         q.querySelector('.foto-anda').style.width = e.progresso + '%';
-        if (e.estado === 'enviada' && !f.caminho_mini && e.id) {
+        if (e.novos && f.caminho_mini !== e.novos.caminho_mini) {
             // Terminou agora: mostra a prova como o cliente vai ver
-            f.caminho_mini = `${f.album_id}/${f.id}-p.webp`;
-            const img = document.createElement('img');
-            img.alt = '';
+            Object.assign(f, e.novos, { status: 'enviada' });
+            let img = q.querySelector('.foto-img img');
+            if (!img) { img = document.createElement('img'); img.alt = ''; q.querySelector('.foto-img').prepend(img); }
             img.dataset.prova = f.caminho_mini;
-            q.querySelector('.foto-img').prepend(img);
+            provasObserver.unobserve(img);
             provasObserver.observe(img);
         }
     });
@@ -364,6 +403,7 @@ function filtrarFotos(k) { galeria.filtro = k; desenharGradeFotos(); atualizarEn
 function desenharResumoEnvio(cont, total) {
     const el = document.getElementById('envioResumo');
     const aqui = envio.rodando && envio.album.id === galeria.album.id;
+    const trocando = galeria.fotos.some(f => f.status === 'enviada' && !marcaEmDia(galeria.album, f));
     if (aqui) {
         const n = envioNumeros();
         el.innerHTML = `<div class="envio-painel">
@@ -375,9 +415,9 @@ function desenharResumoEnvio(cont, total) {
     } else if (cont.faltam + cont.falhas) {
         el.innerHTML = `<div class="envio-painel parado">
             <div class="envio-pct">${Math.floor(cont.enviadas / total * 100)}<small>%</small></div>
-            <div class="envio-meio"><b>${cont.enviadas} de ${total} enviadas. ${cont.faltam + cont.falhas === 1 ? 'Falta 1' : `Faltam ${cont.faltam + cont.falhas}`}.</b>
+            <div class="envio-meio"><b>${cont.enviadas} de ${total} ${trocando ? 'com a marca nova' : 'enviadas'}. ${cont.faltam + cont.falhas === 1 ? 'Falta 1' : `Faltam ${cont.faltam + cont.falhas}`}.</b>
                 <div class="barra grande"><i style="width:${cont.enviadas / total * 100}%"></i></div>
-                <span>Continue de onde parou: o que já subiu não é enviado de novo.</span></div>
+                <span>${trocando ? 'As que faltam continuam no ar com a marca antiga.' : 'Continue de onde parou: o que já subiu não é enviado de novo.'}</span></div>
             <button type="button" class="btn-action-primary" onclick="continuarEnvio()"><i class="fas fa-play"></i> Continuar envio</button></div>`;
     } else el.innerHTML = '';
 }
@@ -389,7 +429,14 @@ async function continuarEnvio() {
         if (reabertos === faltam) return;
         if (reabertos) { showToast(`${reabertos} retomadas. Para as outras ${faltam - reabertos}, escolha a pasta de novo.`); return; }
         if (!await confirmar('Escolha de novo as fotos ou a pasta deste álbum. Pode selecionar todas: eu reconheço as que já subiram e envio só as que faltam.', { ok: 'Escolher fotos' })) return;
-        await enviarParaAlbum(galeria.album, await escolherFotos());
+        const escolhidas = await escolherFotos();
+        if (!escolhidas.length) return;
+        // So troca de marca: um arquivo de fora nao pode virar foto nova no album
+        if (galeria.fotos.every(f => f.status === 'enviada')) {
+            const pares = casarFotos(await buscarFotosAlbum(galeria.album.id), escolhidas).filter(p => !fotoPronta(galeria.album, p.linha));
+            if (!pares.length) { showToast('Nenhuma dessas é a que está faltando. Escolha os mesmos arquivos que você enviou.', 'error'); return; }
+            await regravarMarca(galeria.album, pares);
+        } else await enviarParaAlbum(galeria.album, escolhidas);
         galeria.fotos = await buscarFotosAlbum(galeria.album.id);
         desenharAbaFotos();
     } catch (e) { showToast(erroAmigavel(e), 'error'); }

@@ -188,9 +188,11 @@ async function abrirEditorMarca(opcoes = {}) {
         return;
     }
     marcaEditor.aoSalvar = opcoes.aoSalvar || null;
+    marcaEditor.album = opcoes.album || null; // { titulo, salvar }: muda so a marca desse album
     const c = marcaEditor.cfg;
     const opcao = (v, rotulo, atual) => `<option value="${v}" ${v === atual ? 'selected' : ''}>${rotulo}</option>`;
-    openModal('Marca d’água', `
+    const doAlbum = marcaEditor.album;
+    openModal(doAlbum ? `Marca d’água de “${doAlbum.titulo}”` : 'Marca d’água', `
         <div class="marca-editor">
             <div class="marca-previa">
                 <div class="marca-tela"><canvas id="marcaCanvas"></canvas></div>
@@ -225,10 +227,13 @@ async function abrirEditorMarca(opcoes = {}) {
                     <input type="range" id="marca_${k}" data-campo="${k}" data-un="${un}" min="${min}" max="${max}" step="${passo}" value="${c[k]}"></div>`).join('')}
                 <label class="chave"><input type="checkbox" data-campo="variar" ${c.variar ? 'checked' : ''}><i></i>
                     <span><b>Posição diferente em cada foto</b><small>Impede comparar várias fotos para descobrir e apagar a marca.</small></span></label>
-                <p class="dica"><i class="fas fa-circle-info"></i> A marca é gravada na imagem. Mudanças aqui valem para os próximos álbuns; os que já subiram ficam como estão.</p>
+                ${doAlbum ? `<label class="chave"><input type="checkbox" id="marcaProximos"><i></i>
+                    <span><b>Usar também nos próximos álbuns</b><small>Os outros álbuns que já subiram não mudam.</small></span></label>
+                <p class="dica"><i class="fas fa-circle-info"></i> No próximo passo você escolhe de novo as mesmas fotos no computador. Link, senha, escolhas e observações continuam iguais.</p>`
+                : `<p class="dica"><i class="fas fa-circle-info"></i> Mudanças aqui valem para os próximos álbuns. Para mudar um que já subiu, abra o álbum e use <b>Trocar marca</b>.</p>`}
                 <div class="form-actions">
                     <button type="button" class="btn-cancel" id="marcaRestaurar">Restaurar padrão</button>
-                    <button type="submit" class="btn-submit">Salvar marca</button>
+                    <button type="submit" class="btn-submit">${doAlbum ? 'Continuar' : 'Salvar marca'}</button>
                 </div>
             </form>
         </div>`, { largura: 'xl' });
@@ -244,7 +249,7 @@ async function abrirEditorMarca(opcoes = {}) {
     };
     form.addEventListener('input', (e) => aplicar(e.target));
     form.addEventListener('submit', marcaSalvar);
-    document.getElementById('marcaRestaurar').addEventListener('click', () => abrirEditorMarca({ config: { ...MARCA_PADRAO, logo: c.logo }, aoSalvar: marcaEditor.aoSalvar }));
+    document.getElementById('marcaRestaurar').addEventListener('click', () => abrirEditorMarca({ config: { ...MARCA_PADRAO, logo: c.logo }, aoSalvar: marcaEditor.aoSalvar, album: marcaEditor.album }));
 
     const inFoto = document.getElementById('marcaFotoInput'), inLogo = document.getElementById('marcaLogoInput');
     document.getElementById('marcaTrocarFoto').addEventListener('click', () => inFoto.click());
@@ -322,6 +327,7 @@ async function marcaSalvar(e) {
     if (c.modo !== 'texto' && !c.logo) { showToast('Envie o logo ou escolha a opção Texto.', 'error'); return; }
     if (c.modo !== 'logo' && !c.texto.trim()) { showToast('Escreva o texto da marca.', 'error'); return; }
     if (marcaForca(c) < 55 && !await confirmar('Essa marca está fraca e pode ser removida com facilidade. Salvar mesmo assim?', { ok: 'Salvar assim' })) return;
+    if (marcaEditor.album) { marcaEditor.album.salvar({ ...c }, document.getElementById('marcaProximos').checked); return; }
     const botao = e.target.querySelector('[type=submit]');
     botao.disabled = true;
     const { error } = await supabase.from('gal_marca').upsert({ id: 1, config: c, updated_at: new Date().toISOString() });

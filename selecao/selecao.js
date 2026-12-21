@@ -133,17 +133,29 @@
         return p;
     }
 
+    // O João pode trocar as provas com a página aberta: busca os endereços novos
+    let renovando = null;
+    async function enderecoNovo(caminho) {
+        renovando ||= rpc('gal_dados', { p_token: acesso }).then(d => (d.fotos || []).forEach(n => {
+            const f = porId.get(n.id);
+            if (f) { f.g = n.g; f.p = n.p; f.l = n.l; f.a = n.a; }
+        })).finally(() => setTimeout(() => { renovando = null; }, 3000));
+        await renovando;
+        return porId.get(caminho.split('/')[1].slice(0, 36))?.[caminho.includes('-g.') ? 'g' : 'p'] || caminho;
+    }
+
     function puxarImagens() {
         while (baixando < 6 && filaImg.length) {
             const { caminho, ok, erro } = filaImg.shift();
+            let atual = caminho;
             baixando++;
             (async () => {
                 for (let n = 0; ; n++) {
                     try {
-                        const r = await fetch(`${API}/storage/v1/object/authenticated/provas/${caminho}`, { headers: { apikey: CHAVE, 'x-galeria-token': acesso } });
-                        if (!r.ok) throw new Error(r.status);
+                        const r = await fetch(`${API}/storage/v1/object/authenticated/provas/${atual}`, { headers: { apikey: CHAVE, 'x-galeria-token': acesso } });
+                        if (!r.ok) { if (r.status < 500) atual = await enderecoNovo(caminho); throw new Error(r.status); }
                         return await r.blob();
-                    } catch (e) { if (n >= 3) throw e; await new Promise(x => setTimeout(x, 700 * 2 ** n)); }
+                    } catch (e) { if (n >= 3) throw e; if (atual === caminho) await new Promise(x => setTimeout(x, 700 * 2 ** n)); }
                 }
             })().then(ok, erro).finally(() => { baixando--; puxarImagens(); });
         }

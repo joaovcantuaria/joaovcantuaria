@@ -106,6 +106,34 @@ async function buscarFotosAlbum(albumId) {
     }
 }
 
+// Trocar a marca de um album gera uma versao nova, que entra no nome do arquivo.
+// A foto continua no ar com a marca antiga ate a nova terminar de subir.
+const sufixoMarca = (album) => album.marca?.versao ? '-' + album.marca.versao : '';
+const marcaEmDia = (album, foto) => !album.marca?.versao || !!foto.caminho?.includes(sufixoMarca(album) + '-g.');
+const fotoPronta = (album, foto) => foto.status === 'enviada' && marcaEmDia(album, foto);
+
+// Liga os arquivos escolhidos as fotos que ja estao no album. Copiar a pasta pode
+// mudar a data do arquivo: ai vale nome e tamanho, se nao houver duas iguais.
+function casarFotos(existentes, escolhidas) {
+    const exata = new Map(existentes.map(f => [f.chave, f])), parecida = new Map();
+    const quase = (nome, tamanho) => `${nome}|${tamanho}`;
+    existentes.forEach(f => { const k = quase(f.nome_original, f.tamanho); parecida.set(k, parecida.has(k) ? null : f); });
+    const pares = new Map();
+    escolhidas.forEach(e => { const f = exata.get(chaveArquivo(e.file)); if (f) pares.set(f.id, { linha: f, ...e }); });
+    escolhidas.forEach(e => {
+        const f = exata.has(chaveArquivo(e.file)) ? null : parecida.get(quase(e.file.name, e.file.size));
+        if (f && !pares.has(f.id)) pares.set(f.id, { linha: f, ...e });
+    });
+    return [...pares.values()];
+}
+
+// Grava a marca nova nas fotos que ja estao no album, sem acrescentar nenhuma
+async function regravarMarca(album, pares) {
+    const prontos = pares.filter(p => !fotoPronta(album, p.linha));
+    prontos.forEach(p => { if (p.handle) envioArquivos.guardar(p.linha.id, p.handle); });
+    await envioIniciar(album, prontos);
+}
+
 // Compara o que foi escolhido com o que ja existe e comeca a enviar
 async function enviarParaAlbum(album, escolhidas) {
     if (envio.rodando && envio.album.id !== album.id) {
@@ -130,7 +158,7 @@ async function enviarParaAlbum(album, escolhidas) {
         if (vistos.has(chave)) continue;
         vistos.add(chave);
         const linha = porChave.get(chave);
-        if (linha?.status === 'enviada') jaEnviadas++;
+        if (linha && fotoPronta(album, linha)) jaEnviadas++;
         else if (linha) prontos.push({ linha, ...e });
         else novas.push({ chave, ...e });
     }
@@ -155,7 +183,7 @@ async function enviarParaAlbum(album, escolhidas) {
 
 // Retoma sem escolher os arquivos de novo. Devolve quantos conseguiu reabrir.
 async function retomarEnvio(album) {
-    const faltam = (await buscarFotosAlbum(album.id)).filter(f => f.status !== 'enviada');
+    const faltam = (await buscarFotosAlbum(album.id)).filter(f => !fotoPronta(album, f));
     const prontos = [];
     for (const linha of faltam) {
         const handle = await envioArquivos.ler(linha.id);
@@ -164,7 +192,7 @@ async function retomarEnvio(album) {
             if (await handle.queryPermission({ mode: 'read' }) !== 'granted'
                 && await handle.requestPermission({ mode: 'read' }) !== 'granted') break;
             const file = await handle.getFile();
-            if (chaveArquivo(file) === linha.chave) prontos.push({ linha, file, handle });
+            if (file.name === linha.nome_original && file.size === linha.tamanho) prontos.push({ linha, file, handle });
         } catch { /* arquivo movido ou apagado: pede para escolher */ }
     }
     if (prontos.length) await envioIniciar(album, prontos);
@@ -188,7 +216,8 @@ async function envioIniciar(album, prontos) {
     for (const p of prontos) {
         const atual = envio.itens.get(p.linha.id);
         if (atual && atual.estado !== 'erro') continue;
-        envio.itens.set(p.linha.id, { id: p.linha.id, nome: p.linha.nome_original, tamanho: p.linha.tamanho, file: p.file, estado: 'fila', progresso: 0, erro: '' });
+        envio.itens.set(p.linha.id, { id: p.linha.id, nome: p.linha.nome_original, tamanho: p.linha.tamanho, file: p.file, estado: 'fila', progresso: 0, erro: '',
+            antigos: p.linha.status === 'enviada' ? [p.linha.caminho, p.linha.caminho_mini] : null });
         envio.fila.push(p.linha.id);
     }
     if (!envio.fila.length) return;
@@ -283,15 +312,19 @@ async function envioProcessar(item) {
             item.estado = 'enviando';
             const total = copias.grande.size + copias.mini.size;
             const ext = copias.grande.type === 'image/webp' ? 'webp' : 'jpg';
-            const base = `${envio.album.id}/${item.id}`;
+            const base = `${envio.album.id}/${item.id}${sufixoMarca(envio.album)}`;
             const andou = (n) => { item.progresso = Math.min(99, Math.round(n / total * 100)); avisarEnvio(); };
             await envioSubir(`${base}-p.${ext}`, copias.mini, andou);
             await envioSubir(`${base}-g.${ext}`, copias.grande, n => andou(copias.mini.size + n));
+            const novos = { caminho: `${base}-g.${ext}`, caminho_mini: `${base}-p.${ext}` };
             const { error } = await supabase.from('gal_fotos').update({
-                status: 'enviada', erro: null, largura: copias.largura, altura: copias.altura,
-                caminho: `${base}-g.${ext}`, caminho_mini: `${base}-p.${ext}`
+                status: 'enviada', erro: null, largura: copias.largura, altura: copias.altura, ...novos
             }).eq('id', item.id);
             if (error) throw error;
+            item.novos = novos;
+            // So apaga a versao antiga depois que a nova ja esta valendo
+            const sobras = (item.antigos || []).filter(c => c && !Object.values(novos).includes(c));
+            if (sobras.length) await supabase.storage.from('provas').remove(sobras).catch(() => {});
             item.estado = 'enviada';
             item.progresso = 100;
             item.file = null;
@@ -302,7 +335,8 @@ async function envioProcessar(item) {
             if (e.definitivo || tentativa >= ENVIO_TENTATIVAS) {
                 item.estado = 'erro';
                 item.erro = e.message || 'Falha no envio';
-                supabase.from('gal_fotos').update({ status: 'erro', erro: item.erro.slice(0, 200) }).eq('id', item.id).then(() => {});
+                // Na troca de marca a foto antiga continua valendo para o cliente
+                if (!item.antigos) supabase.from('gal_fotos').update({ status: 'erro', erro: item.erro.slice(0, 200) }).eq('id', item.id).then(() => {});
                 return;
             }
             item.estado = 'aguardando';
