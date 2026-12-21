@@ -19,6 +19,7 @@ canvas { display: block; -webkit-user-drag: none; }
 .erro { color: var(--vermelho); font-weight: 600; font-size: 15px; }
 .erro:empty { display: none; }
 .miudo { font-size: 14px; color: var(--texto-2); }
+.miudo a { color: inherit; }
 
 /* Entrada */
 .entrada { display: grid; place-items: center; min-height: 100dvh; padding: 20px; background: var(--amarelo); }

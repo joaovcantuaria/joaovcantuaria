@@ -179,6 +179,11 @@ function formatarTelefone(t) {
     return n.length < 10 ? (t || '') : `(${n.slice(0, 2)}) ${n.slice(2, -4)}-${n.slice(-4)}`;
 }
 
+function foneWhatsApp(t) {
+    const n = String(t || '').replace(/\D/g, '');
+    return n.length <= 11 ? '55' + n : n;
+}
+
 // Escapa texto vindo do banco antes de colocar em innerHTML (evita XSS)
 function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -237,15 +242,21 @@ async function irParaSelecoes(albumId) {
 // ========================================
 async function loadClientes() {
     try {
-        const { data, error } = await supabase.from('usuarios').select('*').order('nome_completo');
+        const [{ data, error }, selecoes] = await Promise.all([
+            supabase.from('usuarios').select('*').order('nome_completo'),
+            supabase.from('gal_clientes').select('usuario_id, album_id, status, gal_albuns(titulo)').order('created_at', { ascending: false })
+        ]);
         if (error) throw error;
+        // Um botao por album, mesmo que a pessoa tenha entrado mais de uma vez
+        const albuns = {};
+        (selecoes.data || []).forEach(s => { if (s.usuario_id) ((albuns[s.usuario_id] ||= {})[s.album_id] ||= s); });
         const tbody = document.getElementById('clientesTableBody');
         if (!data || data.length === 0) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum cliente cadastrado</td></tr>'; return; }
         tbody.innerHTML = data.map(c => `<tr>
-            <td>${esc(c.nome_completo || '-')}</td>
-            <td>${esc(c.email || '-')}</td>
-            <td>${esc(c.telefone || '-')}</td>
+            <td><b>${esc(c.nome_completo || '-')}</b>${c.origem ? `<small>${esc(c.origem)}</small>` : ''}</td>
+            <td>${c.telefone ? `<a class="link-wpp" href="https://wa.me/${foneWhatsApp(c.telefone)}" target="_blank" rel="noopener"><i class="fab fa-whatsapp"></i> ${esc(formatarTelefone(c.telefone))}</a>` : ''}${c.email ? `<small>${esc(c.email)}</small>` : ''}${c.telefone || c.email ? '' : '-'}</td>
             <td>${esc(c.empresa || '-')}</td>
+            <td>${Object.values(albuns[c.id] || {}).map(s => `<button type="button" class="btn-tabela" onclick="irParaSelecoes('${s.album_id}')"><i class="fas fa-${s.status === 'finalizada' ? 'check' : 'images'}"></i> ${esc(s.gal_albuns?.titulo || 'Álbum')}</button>`).join(' ') || '-'}</td>
             <td>
                 <button class="tbl-btn" onclick="openEditClientModal('${c.id}')" aria-label="Editar" title="Editar"><i class="fas fa-edit"></i></button>
                 <button class="tbl-btn danger" onclick="deleteClient('${c.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
@@ -259,7 +270,7 @@ function openAddClientModal() {
         <input type="hidden" id="clientId" value="">
         <div class="form-group"><label>Nome Completo</label><input type="text" id="clientNome" required placeholder="Nome do cliente"></div>
         <div class="form-row">
-            <div class="form-group"><label>Email</label><input type="email" id="clientEmail" required placeholder="email@exemplo.com"></div>
+            <div class="form-group"><label>Email</label><input type="email" id="clientEmail" placeholder="email@exemplo.com"></div>
             <div class="form-group"><label>Telefone</label><input type="text" id="clientTelefone" placeholder="(11) 99999-9999"></div>
         </div>
         <div class="form-group"><label>Empresa</label><input type="text" id="clientEmpresa" placeholder="Empresa"></div>
@@ -297,13 +308,14 @@ async function saveClient(e) {
     e.preventDefault();
     const id = document.getElementById('clientId').value;
     const nome = document.getElementById('clientNome').value;
-    const email = document.getElementById('clientEmail').value;
+    const email = document.getElementById('clientEmail').value.trim() || null;
     const telefone = document.getElementById('clientTelefone').value;
     const empresa = document.getElementById('clientEmpresa').value;
     const senha = document.getElementById('clientSenha') ? document.getElementById('clientSenha').value : '';
     const senhaConf = document.getElementById('clientSenhaConf') ? document.getElementById('clientSenhaConf').value : '';
 
     // Validar senha se preenchida
+    if (senha && !email) { showToast('Para criar o login, informe o e-mail.', 'error'); return; }
     if (senha && senha.length < 6) { showToast('Senha deve ter no mínimo 6 caracteres', 'error'); return; }
     if (senha && senha !== senhaConf) { showToast('As senhas nao coincidem', 'error'); return; }
 
@@ -358,7 +370,7 @@ async function saveClient(e) {
 }
 
 async function deleteClient(id) {
-    if (!await confirmar('Excluir este cliente?', { ok: 'Excluir', perigo: true })) return;
+    if (!await confirmar('Excluir este cliente? As seleções de fotos dele continuam salvas nos álbuns.', { ok: 'Excluir', perigo: true })) return;
     if (await falhou(supabase.from('usuarios').delete().eq('id', id))) return;
     showToast('Cliente excluido!'); loadClientes(); loadDashboardStats();
 }

@@ -441,7 +441,7 @@ function desenharAbaClientes() {
 
 function menuCliente(id) {
     const a = galeria.album, c = galeria.clientes.find(x => x.id === id);
-    const fone = c.telefone ? (c.telefone.length <= 11 ? '55' : '') + c.telefone : '';
+    const fone = c.telefone ? foneWhatsApp(c.telefone) : '';
     const msg = `Olá, ${c.nome.split(' ')[0]}! Este é o seu acesso pessoal às fotos de "${a.titulo}":\n${linkCliente(a, c)}`;
     openModal(c.nome, `<div class="menu-opcoes">
         <button type="button" id="mcWpp"><i class="fab fa-whatsapp"></i><span><b>Enviar link pessoal</b><small>Continua a seleção em outro aparelho.</small></span></button>
