@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-<!-- v2026.07.23.2 - redesign premium -->
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
@@ -7,139 +6,64 @@
     <title>Painel Administrativo - Joao V. Cantuaria</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Montserrat:wght@100;200;300;400;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="admin-styles.css?v=20260723b">
+    <link rel="stylesheet" href="admin-styles.css?v=20261221">
 </head>
-<body>
+<body class="carregando-painel">
 
-    <!-- ======================== DASHBOARD HOME ======================== -->
+    <!-- MENU -->
+    <aside class="menu" id="menu">
+        <a class="menu-marca" href="#" onclick="closePanel();return false;"><b>JVC</b><span>João Vitor Cantuária<small>Painel do estúdio</small></span></a>
+        <nav aria-label="Áreas do painel">
+            <button type="button" data-panel="inicio" class="ativo" aria-current="page"><i class="fas fa-house"></i><span>Início</span></button>
+            <p class="menu-grupo">Trabalho</p>
+            <button type="button" data-panel="fotografia"><i class="fas fa-camera"></i><span>Seleção de fotos</span></button>
+            <button type="button" data-panel="entregas"><i class="fas fa-gift"></i><span>Entregas</span></button>
+            <button type="button" data-panel="clientes"><i class="fas fa-users"></i><span>Clientes</span></button>
+            <button type="button" data-panel="projetos"><i class="fas fa-folder-open"></i><span>Projetos</span></button>
+            <button type="button" data-panel="briefings"><i class="fas fa-clipboard-list"></i><span>Briefings</span></button>
+            <p class="menu-grupo">Dinheiro</p>
+            <button type="button" data-panel="orcamentos"><i class="fas fa-file-invoice-dollar"></i><span>Orçamentos</span></button>
+            <button type="button" data-panel="pagamentos"><i class="fas fa-credit-card"></i><span>Links de pagamento</span></button>
+            <button type="button" data-panel="financeiro"><i class="fas fa-chart-line"></i><span>Financeiro</span></button>
+            <p class="menu-grupo">Site e marketing</p>
+            <button type="button" data-panel="portfolio"><i class="fas fa-th-large"></i><span>Portfólio</span></button>
+            <button type="button" data-panel="depoimentos"><i class="fas fa-star"></i><span>Depoimentos</span></button>
+            <button type="button" data-panel="backgrounds"><i class="fas fa-mobile-alt"></i><span>Backgrounds</span></button>
+            <button type="button" data-panel="cadastros"><i class="fas fa-address-book"></i><span>Cadastros</span></button>
+            <button type="button" data-panel="roleta"><i class="fas fa-dharmachakra"></i><span>Roleta</span></button>
+            <button type="button" data-panel="roteirista"><i class="fas fa-pen-nib"></i><span>Joãozinho Roteirista</span></button>
+            <button type="button" data-panel="configuracoes"><i class="fas fa-cog"></i><span>Configurações</span></button>
+        </nav>
+        <div class="menu-pe">
+            <span class="admin-badge" id="adminName"><i class="fas fa-user-shield"></i> Admin</span>
+            <button type="button" class="menu-sair" id="logoutBtn" aria-label="Sair do painel" title="Sair"><i class="fas fa-sign-out-alt"></i></button>
+        </div>
+    </aside>
+    <div class="menu-fundo" id="menuFundo"></div>
+    <button type="button" class="menu-botao" id="menuBotao" aria-label="Abrir menu"><i class="fas fa-bars"></i></button>
+
+    <main class="conteudo">
+    <!-- ======================== INICIO ======================== -->
     <div class="dashboard-home" id="dashboardHome">
-        <!-- Top Bar -->
-        <header class="top-bar">
-            <div class="top-bar-brand">
-                <span class="brand-name">Joao Vitor <span class="gold">Cantuaria</span></span>
-                <span class="brand-sub">PAINEL ADMINISTRATIVO</span>
-            </div>
-            <div class="top-bar-actions">
-                <a href="../index.html" target="_blank" class="top-btn"><i class="fas fa-external-link-alt"></i> Ver Site</a>
-                <span class="admin-badge" id="adminName"><i class="fas fa-user-shield"></i> Admin</span>
-                <button class="top-btn logout-btn" id="logoutBtn"><i class="fas fa-sign-out-alt"></i></button>
+        <header class="inicio-topo">
+            <div><h1>Olá, João</h1><p>O que vamos fazer hoje?</p></div>
+            <div class="inicio-acoes">
+                <button type="button" class="btn-escuro" onclick="openPanel('fotografia'); abrirFormAlbum()"><i class="fas fa-plus"></i> Novo álbum de seleção</button>
+                <button type="button" class="btn-claro" onclick="openPanel('pagamentos')"><i class="fas fa-credit-card"></i> Cobrar no cartão</button>
+                <a class="btn-claro" href="../index.html" target="_blank" rel="noopener"><i class="fas fa-external-link-alt"></i> Ver site</a>
             </div>
         </header>
-
-        <!-- Stats Row -->
         <section class="stats-row">
-            <div class="stat-card">
-                <div class="stat-icon"><i class="fas fa-users"></i></div>
-                <div class="stat-data">
-                    <span class="stat-value" id="statClientes">0</span>
-                    <span class="stat-label">Clientes</span>
-                </div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-icon"><i class="fas fa-folder-open"></i></div>
-                <div class="stat-data">
-                    <span class="stat-value" id="statProjetos">0</span>
-                    <span class="stat-label">Projetos Ativos</span>
-                </div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-icon"><i class="fas fa-dollar-sign"></i></div>
-                <div class="stat-data">
-                    <span class="stat-value" id="statReceita">R$ 0</span>
-                    <span class="stat-label">Receita do Mes</span>
-                </div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-icon"><i class="fas fa-images"></i></div>
-                <div class="stat-data">
-                    <span class="stat-value" id="statFotos">0</span>
-                    <span class="stat-label">Galerias Ativas</span>
-                </div>
-            </div>
+            <button type="button" class="stat-card" data-panel="fotografia"><span class="stat-icon"><i class="fas fa-images"></i></span><span class="stat-data"><span class="stat-value" id="statFotos">-</span><span class="stat-label">Álbuns no ar</span></span></button>
+            <button type="button" class="stat-card" data-panel="financeiro"><span class="stat-icon"><i class="fas fa-dollar-sign"></i></span><span class="stat-data"><span class="stat-value" id="statReceita">-</span><span class="stat-label">Receita do mês</span></span></button>
+            <button type="button" class="stat-card" data-panel="projetos"><span class="stat-icon"><i class="fas fa-folder-open"></i></span><span class="stat-data"><span class="stat-value" id="statProjetos">-</span><span class="stat-label">Projetos ativos</span></span></button>
+            <button type="button" class="stat-card" data-panel="clientes"><span class="stat-icon"><i class="fas fa-users"></i></span><span class="stat-data"><span class="stat-value" id="statClientes">-</span><span class="stat-label">Clientes</span></span></button>
         </section>
-
-        <!-- Navigation Cards -->
-        <section class="nav-cards">
-            <h2 class="section-heading"><span class="gold-dot"></span> Gerenciamento</h2>
-            <div class="cards-grid">
-                <button class="nav-card" data-panel="pagamentos">
-                    <i class="fas fa-credit-card"></i>
-                    <span class="card-title">Links de Pagamento</span>
-                    <span class="card-desc">Cobrar no cartao de credito</span>
-                </button>
-                <button class="nav-card" data-panel="roteirista">
-                    <i class="fas fa-pen-nib"></i>
-                    <span class="card-title">Joaozinho Roteirista</span>
-                    <span class="card-desc">IA, vendas, creditos e chaves</span>
-                </button>
-                <button class="nav-card" data-panel="briefings">
-                    <i class="fas fa-clipboard-list"></i>
-                    <span class="card-title">Briefings</span>
-                    <span class="card-desc">Questionarios personalizados</span>
-                </button>
-                <button class="nav-card" data-panel="roleta">
-                    <i class="fas fa-dharmachakra"></i>
-                    <span class="card-title">Roleta / Leads</span>
-                    <span class="card-desc">Participantes e cupons gerados</span>
-                </button>
-                <button class="nav-card" data-panel="clientes">
-                    <i class="fas fa-users"></i>
-                    <span class="card-title">Clientes</span>
-                    <span class="card-desc">Gerenciar clientes cadastrados</span>
-                </button>
-                <button class="nav-card" data-panel="projetos">
-                    <i class="fas fa-folder-open"></i>
-                    <span class="card-title">Projetos</span>
-                    <span class="card-desc">Projetos e status de entregas</span>
-                </button>
-                <button class="nav-card" data-panel="orcamentos">
-                    <i class="fas fa-file-invoice-dollar"></i>
-                    <span class="card-title">Orcamentos</span>
-                    <span class="card-desc">Criar e gerenciar orcamentos</span>
-                </button>
-                <button class="nav-card" data-panel="fotografia">
-                    <i class="fas fa-camera"></i>
-                    <span class="card-title">Fotografia</span>
-                    <span class="card-desc">Galerias, uploads e selecoes</span>
-                </button>
-                <button class="nav-card" data-panel="entregas">
-                    <i class="fas fa-gift"></i>
-                    <span class="card-title">Entregas</span>
-                    <span class="card-desc">Entregar fotos aos clientes</span>
-                </button>
-                <button class="nav-card" data-panel="financeiro">
-                    <i class="fas fa-chart-line"></i>
-                    <span class="card-title">Financeiro</span>
-                    <span class="card-desc">Receitas, despesas e saldo</span>
-                </button>
-                <button class="nav-card" data-panel="portfolio">
-                    <i class="fas fa-th-large"></i>
-                    <span class="card-title">Portfolio</span>
-                    <span class="card-desc">Gerenciar portfolio do site</span>
-                </button>
-                <button class="nav-card" data-panel="depoimentos">
-                    <i class="fas fa-star"></i>
-                    <span class="card-title">Depoimentos</span>
-                    <span class="card-desc">Avaliacoes de clientes</span>
-                </button>
-                <button class="nav-card" data-panel="backgrounds">
-                    <i class="fas fa-mobile-alt"></i>
-                    <span class="card-title">Backgrounds</span>
-                    <span class="card-desc">Wallpapers para download</span>
-                </button>
-                <button class="nav-card" data-panel="cadastros">
-                    <i class="fas fa-address-book"></i>
-                    <span class="card-title">Cadastros</span>
-                    <span class="card-desc">Leads capturados nos downloads</span>
-                </button>
-                <button class="nav-card" data-panel="configuracoes">
-                    <i class="fas fa-cog"></i>
-                    <span class="card-title">Configuracoes</span>
-                    <span class="card-desc">Dados do site e contato</span>
-                </button>
-            </div>
+        <section class="inicio-bloco">
+            <h2>Seleções dos clientes</h2>
+            <div id="inicioSelecoes"><p class="empty">Carregando...</p></div>
         </section>
     </div>
 
@@ -148,9 +72,8 @@
     <!-- LINKS DE PAGAMENTO -->
     <div class="panel-overlay" id="panel-pagamentos">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Links de Pagamento</h1>
-            <span class="admin-badge"><i class="fas fa-credit-card"></i> Cartao de credito</span>
+            <span class="admin-badge"><i class="fas fa-credit-card"></i> Cartao de crédito</span>
         </div>
         <div class="panel-content">
             <div class="finance-stats" style="margin-bottom:2rem;">
@@ -158,9 +81,9 @@
                     <span class="finance-label">Recebido pelos links</span>
                     <span class="finance-value" id="pgStatPago" style="color:var(--green);">R$ 0,00</span>
                 </div>
-                <div class="finance-card" style="border-left:3px solid var(--gold);">
+                <div class="finance-card" style="border-left:3px solid var(--ambar);">
                     <span class="finance-label">Aguardando pagamento</span>
-                    <span class="finance-value" id="pgStatAberto" style="color:var(--gold);">R$ 0,00</span>
+                    <span class="finance-value" id="pgStatAberto" style="color:var(--ambar);">R$ 0,00</span>
                 </div>
             </div>
 
@@ -169,7 +92,7 @@
                 <p class="rt-section">Novo link de pagamento</p>
                 <div class="config-grid">
                     <div class="config-group">
-                        <label><i class="fas fa-file-alt"></i> Descricao (o cliente ve)</label>
+                        <label><i class="fas fa-file-alt"></i> Descrição (o cliente vê)</label>
                         <input type="text" id="pgDescricao" maxlength="200" required placeholder="Ex.: Ensaio completo + 15 fotos">
                     </div>
                     <div class="config-group">
@@ -177,9 +100,9 @@
                         <input type="number" id="pgValor" step="0.01" min="1" required placeholder="350,00">
                     </div>
                     <div class="config-group">
-                        <label><i class="fas fa-layer-group"></i> Parcelar em ate</label>
+                        <label><i class="fas fa-layer-group"></i> Parcelar em até</label>
                         <select id="pgParcelas">
-                            <option value="1">A vista</option>
+                            <option value="1">À vista</option>
                             <option value="2">2x</option><option value="3">3x</option><option value="4">4x</option>
                             <option value="5">5x</option><option value="6">6x</option><option value="7">7x</option>
                             <option value="8">8x</option><option value="9">9x</option><option value="10">10x</option>
@@ -223,7 +146,7 @@
             <p class="rt-section" style="margin-top:2.5rem;">Links criados</p>
             <div class="table-container">
                 <table class="data-table">
-                    <thead><tr><th>Descricao</th><th>Cliente</th><th>Valor</th><th>Status</th><th>Criado</th><th>Acoes</th></tr></thead>
+                    <thead><tr><th>Descrição</th><th>Cliente</th><th>Valor</th><th>Status</th><th>Criado</th><th>Ações</th></tr></thead>
                     <tbody id="pgTableBody"><tr><td colspan="6" class="empty">Carregando...</td></tr></tbody>
                 </table>
             </div>
@@ -233,8 +156,7 @@
     <!-- JOAOZINHO ROTEIRISTA -->
     <div class="panel-overlay" id="panel-roteirista">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
-            <h1 class="panel-title">Joaozinho Roteirista</h1>
+            <h1 class="panel-title">Joãozinho Roteirista</h1>
             <a class="btn-action-primary" href="/roteirista/" target="_blank"><i class="fas fa-external-link-alt"></i> Abrir ferramenta</a>
         </div>
         <div class="panel-content">
@@ -243,9 +165,9 @@
                     <span class="finance-label">Receita aprovada</span>
                     <span class="finance-value" id="rtStatReceita" style="color:var(--green);">R$ 0,00</span>
                 </div>
-                <div class="finance-card" style="border-left:3px solid var(--gold);">
+                <div class="finance-card" style="border-left:3px solid var(--ambar);">
                     <span class="finance-label">Roteiros gerados</span>
-                    <span class="finance-value" id="rtStatRoteiros" style="color:var(--gold);">0</span>
+                    <span class="finance-value" id="rtStatRoteiros" style="color:var(--ambar);">0</span>
                 </div>
                 <div class="finance-card" style="border-left:3px solid var(--blue);">
                     <span class="finance-label">Custo estimado da IA</span>
@@ -255,10 +177,10 @@
 
             <!-- Configuracao -->
             <form id="rtConfigForm" class="config-form" autocomplete="off">
-                <p class="rt-section">Inteligencia artificial</p>
+                <p class="rt-section">Inteligência artificial</p>
                 <div class="config-grid">
                     <div class="config-group">
-                        <label><i class="fas fa-link"></i> Endereco da API (base URL)</label>
+                        <label><i class="fas fa-link"></i> Endereço da API (base URL)</label>
                         <input type="url" id="rtBaseUrl" placeholder="Vazio = API oficial da Anthropic">
                     </div>
                     <div class="config-group">
@@ -272,9 +194,9 @@
                     <div class="config-group">
                         <label><i class="fas fa-brain"></i> Profundidade</label>
                         <select id="rtEsforco">
-                            <option value="low">Rapido e economico (low)</option>
+                            <option value="low">Rápido e econômico (low)</option>
                             <option value="medium">Equilibrado (medium)</option>
-                            <option value="high">Maxima qualidade (high)</option>
+                            <option value="high">Máxima qualidade (high)</option>
                         </select>
                     </div>
                     <div class="config-group">
@@ -288,38 +210,38 @@
                         <label><i class="fas fa-power-off"></i> Ferramenta</label>
                         <select id="rtAtivo">
                             <option value="true">Ativa</option>
-                            <option value="false">Em manutencao</option>
+                            <option value="false">Em manutenção</option>
                         </select>
                     </div>
                 </div>
 
-                <p class="rt-section" style="margin-top:1.75rem;">Mercado Pago e precos</p>
+                <p class="rt-section" style="margin-top:1.75rem;">Mercado Pago e preços</p>
                 <div class="config-grid">
                     <div class="config-group">
-                        <label><i class="fas fa-key"></i> Access Token de producao <span id="rtMpAtual" class="rt-mask"></span></label>
+                        <label><i class="fas fa-key"></i> Access Token de produção <span id="rtMpAtual" class="rt-mask"></span></label>
                         <input type="password" id="rtMpToken" placeholder="Deixe vazio para manter o atual" autocomplete="new-password">
                     </div>
                     <div class="config-group">
-                        <label><i class="fas fa-tag"></i> Preco de 1 roteiro (R$)</label>
+                        <label><i class="fas fa-tag"></i> Preço de 1 roteiro (R$)</label>
                         <input type="number" id="rtPreco1" step="0.01" min="1">
                     </div>
                     <div class="config-group">
-                        <label><i class="fas fa-tags"></i> Preco de 5 roteiros (R$)</label>
+                        <label><i class="fas fa-tags"></i> Preço de 5 roteiros (R$)</label>
                         <input type="number" id="rtPreco5" step="0.01" min="1">
                     </div>
                 </div>
                 <p class="rt-note">
-                    <i class="fas fa-lock"></i> As chaves ficam guardadas no servidor e nunca aparecem no site: aqui voce ve so o comeco e o fim.<br>
-                    Webhook do Mercado Pago (o sistema ja envia sozinho em cada compra): <code id="rtWebhookUrl"></code>
+                    <i class="fas fa-lock"></i> As chaves ficam guardadas no servidor e nunca aparecem no site: aqui você vê só o começo e o fim.<br>
+                    Webhook do Mercado Pago (o sistema já envia sozinho em cada compra): <code id="rtWebhookUrl"></code>
                 </p>
-                <button type="submit" class="btn-action-primary" style="margin-top:1.25rem;"><i class="fas fa-save"></i> Salvar configuracao</button>
+                <button type="submit" class="btn-action-primary" style="margin-top:1.25rem;"><i class="fas fa-save"></i> Salvar configuração</button>
             </form>
 
             <!-- Creditos manuais -->
-            <p class="rt-section" style="margin-top:2.5rem;">Dar creditos (cortesia, teste, suporte)</p>
+            <p class="rt-section" style="margin-top:2.5rem;">Dar créditos (cortesia, teste, suporte)</p>
             <form id="rtCreditoForm" class="rt-credito">
                 <div class="config-group">
-                    <label>E-mail do usuario</label>
+                    <label>E-mail do usuário</label>
                     <input type="email" id="rtCredEmail" required placeholder="cliente@email.com">
                 </div>
                 <div class="config-group">
@@ -330,7 +252,7 @@
             </form>
 
             <!-- Usuarios -->
-            <p class="rt-section" style="margin-top:2.5rem;">Usuarios</p>
+            <p class="rt-section" style="margin-top:2.5rem;">Usuários</p>
             <div class="table-container">
                 <table class="data-table">
                     <thead><tr><th>E-mail</th><th>Saldo</th><th>Roteiros</th><th>Comprou</th><th>Cadastro</th></tr></thead>
@@ -352,16 +274,15 @@
     <!-- ROLETA / LEADS -->
     <div class="panel-overlay" id="panel-roleta">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Roleta de Aniversário</h1>
             <span class="admin-badge" id="roletaTotalBadge"><i class="fas fa-users"></i> 0 participantes</span>
         </div>
         <div class="panel-content">
             <!-- Stats -->
             <div class="finance-stats" style="margin-bottom:2rem;" id="roletaStats">
-                <div class="finance-card" style="border-left:3px solid var(--gold);">
+                <div class="finance-card" style="border-left:3px solid var(--ambar);">
                     <span class="finance-label">Total Participantes</span>
-                    <span class="finance-value" id="roletaStatTotal" style="color:var(--gold);">0</span>
+                    <span class="finance-value" id="roletaStatTotal" style="color:var(--ambar);">0</span>
                 </div>
                 <div class="finance-card" style="border-left:3px solid var(--green);">
                     <span class="finance-label">Cupons Gerados</span>
@@ -374,7 +295,7 @@
             </div>
             <!-- Breakdown por desconto -->
             <div id="roletaBreakdown" style="margin-bottom:2rem;display:none;">
-                <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--white-dim);margin-bottom:0.75rem;font-weight:500;">Distribuição de Prêmios</p>
+                <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--texto-2);margin-bottom:0.75rem;font-weight:500;">Distribuição de Prêmios</p>
                 <div id="roletaBreakdownList" style="display:flex;gap:0.75rem;flex-wrap:wrap;"></div>
             </div>
             <!-- Tabela -->
@@ -403,7 +324,6 @@
     <!-- BRIEFINGS -->
     <div class="panel-overlay" id="panel-briefings">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Briefings</h1>
             <button class="btn-action-primary" onclick="openCreateBriefingModal()"><i class="fas fa-plus"></i> Novo Briefing</button>
         </div>
@@ -417,7 +337,6 @@
     <!-- CLIENTES -->
     <div class="panel-overlay" id="panel-clientes">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Clientes</h1>
             <button class="btn-action-primary" onclick="openAddClientModal()"><i class="fas fa-plus"></i> Novo Cliente</button>
         </div>
@@ -425,7 +344,7 @@
             <div class="table-container">
                 <table class="data-table" id="clientesTable">
                     <thead>
-                        <tr><th>Nome</th><th>Email</th><th>Telefone</th><th>Empresa</th><th>Acoes</th></tr>
+                        <tr><th>Nome</th><th>Email</th><th>Telefone</th><th>Empresa</th><th>Ações</th></tr>
                     </thead>
                     <tbody id="clientesTableBody">
                         <tr><td colspan="5" class="empty">Carregando...</td></tr>
@@ -438,7 +357,6 @@
     <!-- PROJETOS -->
     <div class="panel-overlay" id="panel-projetos">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Projetos</h1>
             <button class="btn-action-primary" onclick="openAddProjectModal()"><i class="fas fa-plus"></i> Novo Projeto</button>
         </div>
@@ -446,7 +364,7 @@
             <div class="table-container">
                 <table class="data-table" id="projetosTable">
                     <thead>
-                        <tr><th>Titulo</th><th>Cliente</th><th>Status</th><th>Progresso</th><th>Inicio</th><th>Acoes</th></tr>
+                        <tr><th>Título</th><th>Cliente</th><th>Status</th><th>Progresso</th><th>Início</th><th>Ações</th></tr>
                     </thead>
                     <tbody id="projetosTableBody">
                         <tr><td colspan="6" class="empty">Carregando...</td></tr>
@@ -459,15 +377,14 @@
     <!-- ORCAMENTOS -->
     <div class="panel-overlay" id="panel-orcamentos">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
-            <h1 class="panel-title">Orcamentos</h1>
-            <a href="../orcamentos/criar.html" class="btn-action-primary"><i class="fas fa-plus"></i> Criar Orcamento</a>
+            <h1 class="panel-title">Orçamentos</h1>
+            <a href="../orcamentos/criar.html" class="btn-action-primary"><i class="fas fa-plus"></i> Criar Orçamento</a>
         </div>
         <div class="panel-content">
             <div class="table-container">
                 <table class="data-table" id="orcamentosTable">
                     <thead>
-                        <tr><th>Titulo</th><th>Cliente</th><th>Valor</th><th>Status</th><th>Criado em</th><th>Acoes</th></tr>
+                        <tr><th>Título</th><th>Cliente</th><th>Valor</th><th>Status</th><th>Criado em</th><th>Ações</th></tr>
                     </thead>
                     <tbody id="orcamentosTableBody">
                         <tr><td colspan="6" class="empty">Carregando...</td></tr>
@@ -477,35 +394,22 @@
         </div>
     </div>
 
-    <!-- FOTOGRAFIA -->
+    <!-- SELECAO DE FOTOS -->
     <div class="panel-overlay" id="panel-fotografia">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
-            <h1 class="panel-title">Fotografia</h1>
-            <button class="btn-action-primary" onclick="openUploadGaleriaModal()"><i class="fas fa-upload"></i> Nova Galeria</button>
+            <h1 class="panel-title">Seleção de fotos</h1>
+            <button class="btn-claro" onclick="abrirEditorMarca()"><i class="fas fa-droplet"></i> Marca d’água</button>
+            <button class="btn-action-primary" onclick="abrirFormAlbum()"><i class="fas fa-plus"></i> Novo álbum</button>
         </div>
         <div class="panel-content">
-            <!-- Galerias -->
-            <div class="sub-section">
-                <h3 class="sub-title"><i class="fas fa-images"></i> Minhas Galerias</h3>
-                <div id="galeriasGrid" class="galerias-grid">
-                    <p class="empty">Carregando...</p>
-                </div>
-            </div>
-            <!-- Selecoes Recebidas -->
-            <div class="sub-section">
-                <h3 class="sub-title"><i class="fas fa-check-double"></i> Selecoes Recebidas</h3>
-                <div id="selecoesGrid">
-                    <p class="empty">Carregando...</p>
-                </div>
-            </div>
+            <div id="galeriaArea"></div>
+            <div id="galeriasAntigas"></div>
         </div>
     </div>
 
     <!-- ENTREGAS -->
     <div class="panel-overlay" id="panel-entregas">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Entregas de Fotos</h1>
             <button class="btn-action-primary" onclick="openAddEntregaModal()"><i class="fas fa-plus"></i> Nova Entrega</button>
         </div>
@@ -519,7 +423,6 @@
     <!-- FINANCEIRO -->
     <div class="panel-overlay" id="panel-financeiro">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Financeiro</h1>
             <div class="header-actions">
                 <button class="btn-action-success" onclick="openAddTransactionModal('receita')"><i class="fas fa-plus"></i> Receita</button>
@@ -535,10 +438,10 @@
             <div class="table-container">
                 <table class="data-table" id="financeiroTable">
                     <thead>
-                        <tr><th>Data</th><th>Tipo</th><th>Descricao</th><th>Categoria</th><th>Metodo</th><th>Valor</th><th>Acoes</th></tr>
+                        <tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Categoria</th><th>Método</th><th>Valor</th><th>Ações</th></tr>
                     </thead>
                     <tbody id="financeiroTableBody">
-                        <tr><td colspan="7" class="empty">Nenhuma transacao</td></tr>
+                        <tr><td colspan="7" class="empty">Nenhuma transação</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -548,15 +451,14 @@
     <!-- PORTFOLIO -->
     <div class="panel-overlay" id="panel-portfolio">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
-            <h1 class="panel-title">Portfolio</h1>
+            <h1 class="panel-title">Portfólio</h1>
             <button class="btn-action-primary" onclick="openAddPortfolioModal()"><i class="fas fa-plus"></i> Novo Item</button>
         </div>
         <div class="panel-content">
             <div class="table-container">
                 <table class="data-table" id="portfolioTable">
                     <thead>
-                        <tr><th>Titulo</th><th>Categoria</th><th>Destaque</th><th>Data</th><th>Acoes</th></tr>
+                        <tr><th>Título</th><th>Categoria</th><th>Destaque</th><th>Data</th><th>Ações</th></tr>
                     </thead>
                     <tbody id="portfolioTableBody">
                         <tr><td colspan="5" class="empty">Nenhum item</td></tr>
@@ -569,7 +471,6 @@
     <!-- DEPOIMENTOS -->
     <div class="panel-overlay" id="panel-depoimentos">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Depoimentos</h1>
             <button class="btn-action-primary" onclick="openAddDepoimentoModal()"><i class="fas fa-plus"></i> Novo Depoimento</button>
         </div>
@@ -577,7 +478,7 @@
             <div class="table-container">
                 <table class="data-table" id="depoimentosTable">
                     <thead>
-                        <tr><th>Nome</th><th>Empresa</th><th>Texto</th><th>Ativo</th><th>Acoes</th></tr>
+                        <tr><th>Nome</th><th>Empresa</th><th>Texto</th><th>Ativo</th><th>Ações</th></tr>
                     </thead>
                     <tbody id="depoimentosTableBody">
                         <tr><td colspan="5" class="empty">Nenhum depoimento</td></tr>
@@ -590,7 +491,6 @@
     <!-- BACKGROUNDS -->
     <div class="panel-overlay" id="panel-backgrounds">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Backgrounds</h1>
             <button class="btn-action-primary" onclick="openAddBackgroundModal()"><i class="fas fa-plus"></i> Novo Background</button>
             <button class="btn-action-primary" onclick="openBulkBackgroundModal()" style="margin-left:0.5rem;"><i class="fas fa-layer-group"></i> Upload em Massa</button>
@@ -600,12 +500,12 @@
             <div class="sub-section" id="bgAnalytics" style="margin-bottom:2.5rem;">
                 <h3 class="sub-title"><i class="fas fa-chart-bar"></i> Performance</h3>
                 <div class="finance-stats" style="margin-bottom:1.5rem;">
-                    <div class="finance-card" style="border-left:3px solid var(--gold);"><span class="finance-label">Total Downloads</span><span class="finance-value" id="bgTotalDownloads" style="color:var(--gold);">0</span></div>
+                    <div class="finance-card" style="border-left:3px solid var(--ambar);"><span class="finance-label">Total Downloads</span><span class="finance-value" id="bgTotalDownloads" style="color:var(--ambar);">0</span></div>
                     <div class="finance-card" style="border-left:3px solid var(--green);"><span class="finance-label">Total Cadastros</span><span class="finance-value" id="bgTotalCadastros" style="color:var(--green);">0</span></div>
                     <div class="finance-card" style="border-left:3px solid var(--blue);"><span class="finance-label">Backgrounds Ativos</span><span class="finance-value" id="bgTotalAtivos" style="color:var(--blue);">0</span></div>
                 </div>
                 <div id="bgRanking" style="display:none;">
-                    <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--white-dim);margin-bottom:0.75rem;font-weight:500;">Top Performers</p>
+                    <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--texto-2);margin-bottom:0.75rem;font-weight:500;">Top Performers</p>
                     <div id="bgRankingList"></div>
                 </div>
             </div>
@@ -622,7 +522,6 @@
     <!-- CADASTROS / LEADS -->
     <div class="panel-overlay" id="panel-cadastros">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
             <h1 class="panel-title">Cadastros / Leads</h1>
             <span class="admin-badge" id="totalLeadsCount"><i class="fas fa-users"></i> 0 leads</span>
         </div>
@@ -630,7 +529,7 @@
             <div class="table-container">
                 <table class="data-table" id="cadastrosTable">
                     <thead>
-                        <tr><th>Nome</th><th>Email</th><th>Telefone</th><th>Background</th><th>Data</th><th>Acoes</th></tr>
+                        <tr><th>Nome</th><th>Email</th><th>Telefone</th><th>Background</th><th>Data</th><th>Ações</th></tr>
                     </thead>
                     <tbody id="cadastrosTableBody">
                         <tr><td colspan="6" class="empty">Carregando...</td></tr>
@@ -643,8 +542,7 @@
     <!-- CONFIGURACOES -->
     <div class="panel-overlay" id="panel-configuracoes">
         <div class="panel-header">
-            <button class="btn-back" onclick="closePanel()"><i class="fas fa-arrow-left"></i> Voltar ao Menu</button>
-            <h1 class="panel-title">Configuracoes</h1>
+            <h1 class="panel-title">Configurações</h1>
             <button class="btn-action-primary" onclick="saveConfiguracoes()"><i class="fas fa-save"></i> Salvar</button>
         </div>
         <div class="panel-content">
@@ -667,28 +565,33 @@
                         <input type="text" id="configLinkedin" placeholder="linkedin.com/in/joaovcantuaria">
                     </div>
                     <div class="config-group">
-                        <label><i class="fas fa-heading"></i> Titulo do Site</label>
+                        <label><i class="fas fa-heading"></i> Título do Site</label>
                         <input type="text" id="configTitulo" placeholder="Joao V. Cantuaria">
                     </div>
                     <div class="config-group">
-                        <label><i class="fas fa-align-left"></i> Subtitulo</label>
-                        <input type="text" id="configSubtitulo" placeholder="Estrategias Visuais que Transformam">
+                        <label><i class="fas fa-align-left"></i> Subtítulo</label>
+                        <input type="text" id="configSubtitulo" placeholder="Estratégias Visuais que Transformam">
                     </div>
                 </div>
                 <div class="config-group full">
                     <label><i class="fas fa-info-circle"></i> Texto Sobre</label>
-                    <textarea id="configSobre" rows="4" placeholder="Texto da secao sobre..."></textarea>
+                    <textarea id="configSobre" rows="4" placeholder="Texto da seção sobre..."></textarea>
                 </div>
             </form>
         </div>
     </div>
 
+    </main>
+
+    <!-- Envio em andamento -->
+    <div class="envio-barra" id="envioBarra" role="status" hidden></div>
+
     <!-- ======================== MODAL ======================== -->
     <div class="modal-overlay" id="modalOverlay">
-        <div class="modal-box" id="modalBox">
+        <div class="modal-box" id="modalBox" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
             <div class="modal-header">
                 <h3 id="modalTitle">Modal</h3>
-                <button class="modal-close" onclick="closeModal()"><i class="fas fa-times"></i></button>
+                <button type="button" class="modal-close" onclick="closeModal()" aria-label="Fechar"><i class="fas fa-times"></i></button>
             </div>
             <div class="modal-body" id="modalBody"></div>
         </div>
@@ -714,14 +617,23 @@
         supabase.auth.onAuthStateChange((event, session) => {
             if (session) {
                 const el = document.getElementById('adminName');
-                if (el) el.innerHTML = '<i class="fas fa-user-shield"></i> ' + session.user.email.split('@')[0];
+                if (el) el.lastChild.textContent = ' ' + session.user.email.split('@')[0];
             }
         });
     </script>
-    <script src="admin-guard.js?v=20261101"></script>
-    <script>requireAdmin();</script>
-    <script src="admin.js?v=20261106"></script>
-    <script src="roteirista-admin.js?v=20261106"></script>
-    <script src="pagamentos-admin.js?v=20261221"></script>
+    <script src="admin-guard.js?v=20261221"></script>
+    <script src="admin.js?v=20261221"></script>
+    <script src="marca-dagua.js?v=20261221"></script>
+    <script src="envio.js?v=20261221"></script>
+    <script src="galerias.js?v=20261221"></script>
+    <script src="roteirista-admin.js?v=20261221"></script>
+    <script src="pagamentos-admin.js?v=20261221b"></script>
+    <script>
+        // Nada do painel aparece antes de confirmar que e o admin
+        requireAdmin().then(() => {
+            document.body.classList.remove('carregando-painel');
+            irParaEndereco();
+        });
+    </script>
 </body>
 </html>

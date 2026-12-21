@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Painel Administrativo - Login</title>
-    <link rel="stylesheet" href="admin-styles.css">
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="admin-styles.css?v=20261221">
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body class="admin-login-body">
@@ -15,7 +15,7 @@
             <div class="admin-login-header">
                 <i class="fas fa-shield-alt"></i>
                 <h1>Painel Administrativo</h1>
-                <p>Joao V. Cantuaria - Sistema de Gestao</p>
+                <p>João V. Cantuária</p>
             </div>
 
             <div id="adminMessage" class="admin-message"></div>
@@ -93,7 +93,7 @@
         // Se vier com erro=acesso_negado
         const params = new URLSearchParams(window.location.search);
         if (params.get('erro') === 'acesso_negado') {
-            showMsg('Acesso negado. Voce nao tem permissao de administrador.', 'error');
+            showMsg('Acesso negado. Voce não tem permissão de administrador.', 'error');
         }
 
         // Form de login
@@ -134,7 +134,7 @@
 
                 if (adminError) {
                     console.error('Erro ao verificar admin:', adminError);
-                    showMsg('Erro ao verificar permissoes: ' + adminError.message, 'error');
+                    showMsg('Erro ao verificar permissões: ' + adminError.message, 'error');
                     btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Acessar Painel';
                     btn.disabled = false;
                     return;
@@ -144,14 +144,14 @@
                     // Sem sessao logo apos o login = navegador/extensao bloqueou o armazenamento, nao falta de permissao
                     const { data: { session } } = await supabase.auth.getSession();
                     if (!session) {
-                        showMsg('Seu navegador bloqueou a sessao de login. Desative extensoes de privacidade para este site e tente de novo.', 'error');
+                        showMsg('Seu navegador bloqueou a sessão de login. Desative extensões de privacidade para este site e tente de novo.', 'error');
                         btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Acessar Painel';
                         btn.disabled = false;
                         return;
                     }
                     console.log('5. NAO e admin - fazendo signOut');
                     await supabase.auth.signOut();
-                    showMsg('Acesso negado. Este email nao tem permissao de administrador.', 'error');
+                    showMsg('Acesso negado. Este email não tem permissão de administrador.', 'error');
                     btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Acessar Painel';
                     btn.disabled = false;
                     return;
@@ -171,7 +171,7 @@
                 console.error('Erro:', error);
                 const msgs = {
                     'Invalid login credentials': 'E-mail ou senha incorretos.',
-                    'Email not confirmed': 'E-mail nao confirmado.',
+                    'Email not confirmed': 'E-mail não confirmado.',
                     'Email rate limit exceeded': 'Muitas tentativas. Aguarde alguns minutos.'
                 };
                 const found = Object.entries(msgs).find(([k]) => error.message.includes(k));

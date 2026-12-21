@@ -1,86 +1,182 @@
 // ========================================
-// PAINEL ADMIN - JAVASCRIPT COMPLETO
-// Layout premium com panels overlay
+// PAINEL ADMIN - NUCLEO E MODULOS SIMPLES
 // ========================================
 
 // ========================================
-// PANEL NAVIGATION
+// NAVEGACAO: cada area tem endereco proprio (#clientes, #fotografia...)
 // ========================================
-function openPanel(panelId) {
-    document.getElementById('panel-' + panelId).classList.add('active');
-    document.body.style.overflow = 'hidden';
-    loadPanelData(panelId);
+function openPanel(panelId, { semCarregar = false } = {}) {
+    const alvo = document.getElementById('panel-' + panelId);
+    if (!alvo) return closePanel();
+    document.querySelectorAll('.panel-overlay.active').forEach(p => p.classList.remove('active'));
+    alvo.classList.add('active');
+    document.getElementById('dashboardHome').hidden = true;
+    marcarMenu(panelId);
+    if (location.hash !== '#' + panelId) history.pushState(null, '', '#' + panelId);
+    window.scrollTo(0, 0);
+    if (!semCarregar) loadPanelData(panelId);
 }
 
 function closePanel() {
     document.querySelectorAll('.panel-overlay.active').forEach(p => p.classList.remove('active'));
-    document.body.style.overflow = '';
+    document.getElementById('dashboardHome').hidden = false;
+    marcarMenu('inicio');
+    if (location.hash) history.pushState(null, '', location.pathname);
+    window.scrollTo(0, 0);
+    loadDashboardStats();
 }
 
-// Nav card clicks
-document.querySelectorAll('.nav-card').forEach(card => {
-    card.addEventListener('click', () => openPanel(card.dataset.panel));
+function marcarMenu(id) {
+    document.querySelectorAll('.menu [data-panel]').forEach(b => {
+        const ativo = b.dataset.panel === id;
+        b.classList.toggle('ativo', ativo);
+        ativo ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+    });
+    document.body.classList.remove('menu-aberto');
+}
+
+document.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () =>
+    b.dataset.panel === 'inicio' ? closePanel() : openPanel(b.dataset.panel)));
+document.getElementById('menuBotao').addEventListener('click', () => document.body.classList.toggle('menu-aberto'));
+document.getElementById('menuFundo').addEventListener('click', () => document.body.classList.remove('menu-aberto'));
+const irParaEndereco = () => location.hash.length > 1 ? openPanel(location.hash.slice(1)) : closePanel();
+window.addEventListener('popstate', () => { closeModal(true); irParaEndereco(); });
+
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+    const enviando = typeof envio !== 'undefined' && envio.rodando;
+    if (!await confirmar(enviando ? 'Há fotos sendo enviadas. Sair agora interrompe o envio. Sair mesmo assim?' : 'Sair do painel?', { ok: 'Sair' })) return;
+    await supabase.auth.signOut();
+    window.location.href = 'admin-login.html';
 });
 
-// ESC to close
+// ========================================
+// JANELAS
+// Nao fecham ao clicar fora. Com algo preenchido, pedem confirmacao.
+// ========================================
+const modal = { alterado: false, travado: '' };
+
+function openModal(title, bodyHTML, { largura = '' } = {}) {
+    modal.alterado = false;
+    modal.travado = '';
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalBody').innerHTML = bodyHTML;
+    document.getElementById('modalBox').className = 'modal-box ' + largura;
+    document.getElementById('modalOverlay').classList.add('active');
+    document.body.classList.add('com-modal');
+    document.getElementById('modalBody').scrollTop = 0;
+    if (matchMedia('(pointer: fine)').matches) document.querySelector('#modalBody input:not([type=hidden]):not([hidden]):not([readonly]), #modalBody textarea')?.focus();
+}
+
+async function closeModal(forcar = false) {
+    if (!document.getElementById('modalOverlay').classList.contains('active')) return;
+    if (!forcar && modal.travado && !await confirmar(modal.travado, { ok: 'Interromper', perigo: true })) return;
+    if (!forcar && !modal.travado && modal.alterado && !await confirmar('Você tem alterações que não foram salvas. Descartar?', { ok: 'Descartar' })) return;
+    document.getElementById('modalOverlay').classList.remove('active');
+    document.body.classList.remove('com-modal');
+    document.dispatchEvent(new CustomEvent('modal-fechou'));
+    // Libera a memoria das previas
+    document.querySelectorAll('#modalBody img[src^="blob:"]:not([data-prova])').forEach(i => URL.revokeObjectURL(i.src));
+    document.getElementById('modalBody').innerHTML = '';
+    modal.alterado = false;
+    modal.travado = '';
+}
+
+const modalMarcarAlterado = () => { modal.alterado = true; };
+document.getElementById('modalBody').addEventListener('input', modalMarcarAlterado);
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-        const activeModal = document.querySelector('.modal-overlay.active');
-        if (activeModal) { closeModal(); return; }
-        closePanel();
-    }
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeModal();
 });
+window.addEventListener('beforeunload', (e) => { if (modal.travado) { e.preventDefault(); e.returnValue = ''; } });
 
-// Logout
-const logoutBtn = document.getElementById('logoutBtn');
-if (logoutBtn) {
-    logoutBtn.addEventListener('click', async () => {
-        if (confirm('Sair do painel?')) {
-            await supabase.auth.signOut();
-            window.location.href = 'admin-login.html';
-        }
+// Pergunta com a cara do painel. Devolve true ou false.
+function confirmar(texto, { ok = 'Confirmar', perigo = false } = {}) {
+    return new Promise((responder) => {
+        const d = document.createElement('dialog');
+        d.className = 'confirma';
+        d.innerHTML = `<p></p><div class="form-actions"><button type="button" class="btn-cancel">Cancelar</button><button type="button" class="btn-submit ${perigo ? 'perigo' : ''}"></button></div>`;
+        d.querySelector('p').textContent = texto;
+        const [nao, sim] = d.querySelectorAll('button');
+        sim.textContent = ok;
+        nao.onclick = () => d.close();
+        sim.onclick = () => d.close('sim');
+        d.onclose = () => { d.remove(); responder(d.returnValue === 'sim'); };
+        document.body.appendChild(d);
+        d.showModal();
+        (perigo ? nao : sim).focus();
     });
 }
 
 // ========================================
-// MODAL
-// ========================================
-function openModal(title, bodyHTML) {
-    document.getElementById('modalTitle').textContent = title;
-    document.getElementById('modalBody').innerHTML = bodyHTML;
-    document.getElementById('modalOverlay').classList.add('active');
-}
-
-function closeModal() {
-    document.getElementById('modalOverlay').classList.remove('active');
-}
-
-document.getElementById('modalOverlay').addEventListener('click', (e) => {
-    if (e.target === e.currentTarget) closeModal();
-});
-
-// ========================================
-// TOAST
+// AVISOS E ERROS
 // ========================================
 function showToast(message, type = 'success') {
-    const container = document.getElementById('toastContainer');
     const toast = document.createElement('div');
     toast.className = 'toast-msg' + (type === 'error' ? ' error' : '');
-    toast.innerHTML = `<i class="fas fa-${type === 'error' ? 'exclamation-circle' : 'check-circle'}"></i> ${message}`;
-    container.appendChild(toast);
-    setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 3500);
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    const icone = document.createElement('i');
+    icone.className = `fas fa-${type === 'error' ? 'exclamation-circle' : 'check-circle'}`;
+    toast.append(icone, document.createTextNode(message));
+    document.getElementById('toastContainer').appendChild(toast);
+    setTimeout(() => { toast.classList.add('saindo'); setTimeout(() => toast.remove(), 300); }, type === 'error' ? 6000 : 3500);
+}
+
+function erroAmigavel(e) {
+    const m = String(e?.message || e || '');
+    if (e?.code === '42P01' || e?.code === 'PGRST205' || e?.code === 'PGRST202' || /Bucket not found/i.test(m)) return 'Falta rodar um arquivo SQL no Supabase para usar esta área.';
+    if (e?.code === '23505') return 'Já existe um cadastro com esses dados.';
+    if (e?.code === '42501' || /row-level security/i.test(m)) return 'Sua sessão não tem permissão. Saia e entre de novo.';
+    if (/JWT|token is expired/i.test(m)) return 'Sua sessão expirou. Entre de novo no painel.';
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Sem conexão com o servidor. Confira a internet e tente de novo.';
+    return m || 'Algo deu errado. Tente de novo.';
+}
+
+// O Supabase devolve o erro em vez de lancar: sem isto, falhas passavam como sucesso
+function exigir(r) { if (r.error) throw r.error; return r.data; }
+async function falhou(consulta) {
+    const { error } = await consulta;
+    if (error) showToast(erroAmigavel(error), 'error');
+    return !!error;
+}
+
+const carregandoHTML = () => '<div class="carregando"><i class="fas fa-circle-notch fa-spin"></i> Carregando</div>';
+const erroHTML = (e, tentar, sql) => `<div class="vazio erro"><i class="fas fa-plug-circle-xmark"></i><h3>Não consegui carregar</h3>
+    <p>${esc(erroAmigavel(e))}${sql && /SQL/.test(erroAmigavel(e)) ? ` O arquivo é <b class="mono">supabase/${sql}</b>.` : ''}</p>
+    <button type="button" class="btn-cancel" onclick="${tentar}"><i class="fas fa-rotate-right"></i> Tentar de novo</button></div>`;
+
+function falhaAoCarregar(id, e, tentar) {
+    console.error(e);
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = el.tagName === 'TBODY' ? `<tr><td colspan="9">${erroHTML(e, tentar)}</td></tr>` : erroHTML(e, tentar);
 }
 
 // ========================================
-// UTILITIES
+// FORMATOS
 // ========================================
 function formatCurrency(value) {
-    return 'R$ ' + Number(value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    return Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-function formatDate(dateStr) {
-    if (!dateStr) return '-';
-    return new Date(dateStr).toLocaleDateString('pt-BR');
+// Datas sem hora (2026-12-01) sao do calendario: sem isto apareciam um dia antes
+function formatDate(v) {
+    if (!v) return '-';
+    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + 'T12:00:00' : v);
+    return isNaN(d) ? '-' : d.toLocaleDateString('pt-BR');
+}
+
+const dataLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function formatarQuando(v) {
+    const min = Math.round((Date.now() - new Date(v)) / 60000);
+    if (min < 2) return 'agora';
+    if (min < 60) return `há ${min} min`;
+    if (min < 1440) return `há ${Math.floor(min / 60)} h`;
+    return formatDate(v);
+}
+
+function formatarTelefone(t) {
+    const n = String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+    return n.length < 10 ? (t || '') : `(${n.slice(0, 2)}) ${n.slice(2, -4)}-${n.slice(-4)}`;
 }
 
 // Escapa texto vindo do banco antes de colocar em innerHTML (evita XSS)
@@ -88,50 +184,52 @@ function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
-// ========================================
-// LOAD PANEL DATA
-// ========================================
-function loadPanelData(panel) {
-    switch(panel) {
-        case 'briefings': loadBriefings(); break;
-        case 'roteirista': loadRoteirista(); break;
-        case 'pagamentos': loadPagamentos(); break;
-        case 'roleta': loadRoletaLeads(); break;
-        case 'clientes': loadClientes(); break;
-        case 'projetos': loadProjetos(); break;
-        case 'orcamentos': loadOrcamentos(); break;
-        case 'fotografia': loadGalerias(); loadSelecoes(); break;
-        case 'entregas': loadEntregas(); break;
-        case 'backgrounds': loadBackgrounds(); break;
-        case 'cadastros': loadCadastros(); break;
-        case 'financeiro': loadFinanceiro(); break;
-        case 'portfolio': loadPortfolio(); break;
-        case 'depoimentos': loadDepoimentos(); break;
-        case 'configuracoes': loadConfiguracoes(); break;
-    }
+async function copyToClipboard(text, aviso = 'Link copiado!') {
+    try {
+        await navigator.clipboard.writeText(text);
+        showToast(aviso);
+    } catch { showToast('O navegador não deixou copiar. Selecione o texto e use Ctrl+C.', 'error'); }
 }
 
 // ========================================
-// DASHBOARD STATS
+// CARREGAR CADA AREA
+// ========================================
+function loadPanelData(panel) {
+    ({
+        briefings: () => loadBriefings(), roteirista: () => loadRoteirista(), pagamentos: () => loadPagamentos(),
+        roleta: () => loadRoletaLeads(), clientes: () => loadClientes(), projetos: () => loadProjetos(),
+        orcamentos: () => loadOrcamentos(), fotografia: () => loadGalerias(), entregas: () => loadEntregas(),
+        backgrounds: () => loadBackgrounds(), cadastros: () => loadCadastros(), financeiro: () => loadFinanceiro(),
+        portfolio: () => loadPortfolio(), depoimentos: () => loadDepoimentos(), configuracoes: () => loadConfiguracoes()
+    })[panel]?.();
+}
+
+// ========================================
+// INICIO
 // ========================================
 async function loadDashboardStats() {
-    try {
-        const { count: c1 } = await supabase.from('usuarios').select('*', { count: 'exact', head: true });
-        document.getElementById('statClientes').textContent = c1 || 0;
+    const hoje = new Date();
+    const de = dataLocal(new Date(hoje.getFullYear(), hoje.getMonth(), 1)), ate = dataLocal(new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0));
+    const contar = (q) => q.then(r => r.error ? '-' : r.count || 0);
+    const por = (id, v) => { document.getElementById(id).textContent = v; };
+    const cab = { count: 'exact', head: true };
+    contar(supabase.from('usuarios').select('*', cab)).then(n => por('statClientes', n));
+    contar(supabase.from('projetos').select('*', cab).eq('status', 'em_andamento')).then(n => por('statProjetos', n));
+    contar(supabase.from('gal_albuns').select('*', cab).eq('status', 'publicado')).then(n => por('statFotos', n));
+    supabase.from('transacoes').select('valor').eq('tipo', 'receita').gte('data', de).lte('data', ate)
+        .then(({ data, error }) => por('statReceita', error ? '-' : formatCurrency(data.reduce((s, r) => s + Number(r.valor), 0))));
 
-        const { count: c2 } = await supabase.from('projetos').select('*', { count: 'exact', head: true }).eq('status', 'em_andamento');
-        document.getElementById('statProjetos').textContent = c2 || 0;
+    const el = document.getElementById('inicioSelecoes');
+    const { data, error } = await supabase.from('gal_clientes').select('id, nome, status, total_escolhidas, valor_extras, ultimo_acesso, album_id, gal_albuns(titulo)').order('ultimo_acesso', { ascending: false }).limit(6);
+    el.innerHTML = error || !data.length
+        ? '<p class="empty">Quando seus clientes começarem a escolher fotos, você acompanha por aqui.</p>'
+        : data.map(c => `<button type="button" class="atividade" onclick="irParaSelecoes('${c.album_id}')"><span class="bolinha ${c.status === 'finalizada' ? 'ok' : ''}"></span>
+            <span><b>${esc(c.nome)}</b> ${c.status === 'finalizada' ? `finalizou com ${c.total_escolhidas} fotos${Number(c.valor_extras) ? ` e ${formatCurrency(c.valor_extras)} em extras` : ''}` : 'está escolhendo'}<small>${esc(c.gal_albuns?.titulo || '')} · ${formatarQuando(c.ultimo_acesso)}</small></span></button>`).join('');
+}
 
-        const now = new Date();
-        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-        const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString();
-        const { data: rec } = await supabase.from('transacoes').select('valor').eq('tipo', 'receita').gte('data', firstDay).lte('data', lastDay);
-        const total = (rec || []).reduce((s, r) => s + Number(r.valor), 0);
-        document.getElementById('statReceita').textContent = formatCurrency(total);
-
-        const { count: c3 } = await supabase.from('galerias').select('*', { count: 'exact', head: true });
-        document.getElementById('statFotos').textContent = c3 || 0;
-    } catch (e) { console.error('Stats error:', e); }
+async function irParaSelecoes(albumId) {
+    await abrirAlbum(albumId);
+    if (galeria.album) trocarAba('clientes');
 }
 
 // ========================================
@@ -149,11 +247,11 @@ async function loadClientes() {
             <td>${esc(c.telefone || '-')}</td>
             <td>${esc(c.empresa || '-')}</td>
             <td>
-                <button class="tbl-btn" onclick="openEditClientModal('${c.id}')"><i class="fas fa-edit"></i></button>
-                <button class="tbl-btn danger" onclick="deleteClient('${c.id}')"><i class="fas fa-trash"></i></button>
+                <button class="tbl-btn" onclick="openEditClientModal('${c.id}')" aria-label="Editar" title="Editar"><i class="fas fa-edit"></i></button>
+                <button class="tbl-btn danger" onclick="deleteClient('${c.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
             </td>
         </tr>`).join('');
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('clientesTableBody', e, 'loadClientes()'); }
 }
 
 function openAddClientModal() {
@@ -169,7 +267,7 @@ function openAddClientModal() {
             <div class="form-group">
                 <label>Senha de Acesso</label>
                 <input type="password" id="clientSenha" placeholder="Minimo 6 caracteres" autocomplete="new-password">
-                <small style="color:rgba(255,255,255,0.3);font-size:0.72rem;margin-top:0.3rem;display:block;">Deixe em branco para nao criar login</small>
+                <small style="color:var(--texto-2);font-size:0.72rem;margin-top:0.3rem;display:block;">Deixe em branco para nao criar login</small>
             </div>
             <div class="form-group">
                 <label>Confirmar Senha</label>
@@ -181,8 +279,8 @@ function openAddClientModal() {
 }
 
 async function openEditClientModal(id) {
-    const { data: c } = await supabase.from('usuarios').select('*').eq('id', id).single();
-    if (!c) return;
+    const { data: c, error } = await supabase.from('usuarios').select('*').eq('id', id).single();
+    if (error) { showToast(erroAmigavel(error), 'error'); return; }
     openModal('Editar Cliente', `<form class="modal-form" onsubmit="saveClient(event)">
         <input type="hidden" id="clientId" value="${c.id}">
         <div class="form-group"><label>Nome Completo</label><input type="text" id="clientNome" required value="${esc(c.nome_completo||'')}"></div>
@@ -206,7 +304,7 @@ async function saveClient(e) {
     const senhaConf = document.getElementById('clientSenhaConf') ? document.getElementById('clientSenhaConf').value : '';
 
     // Validar senha se preenchida
-    if (senha && senha.length < 6) { showToast('Senha deve ter no minimo 6 caracteres', 'error'); return; }
+    if (senha && senha.length < 6) { showToast('Senha deve ter no mínimo 6 caracteres', 'error'); return; }
     if (senha && senha !== senhaConf) { showToast('As senhas nao coincidem', 'error'); return; }
 
     try {
@@ -241,7 +339,7 @@ async function saveClient(e) {
                     telefone,
                     empresa: empresa || ''
                 }], { onConflict: 'id', ignoreDuplicates: true });
-                if (dbError) console.error('Erro ao salvar dados do usuario:', dbError);
+                if (dbError) throw dbError;
 
                 showToast('Cliente criado com login!');
             } else {
@@ -251,17 +349,17 @@ async function saveClient(e) {
                 showToast('Cliente adicionado (sem login)!');
             }
         }
-        closeModal();
+        closeModal(true);
         loadClientes();
         loadDashboardStats();
     } catch (error) {
-        showToast('Erro: ' + error.message, 'error');
+        showToast(erroAmigavel(error), 'error');
     }
 }
 
 async function deleteClient(id) {
-    if (!confirm('Excluir este cliente?')) return;
-    await supabase.from('usuarios').delete().eq('id', id);
+    if (!await confirmar('Excluir este cliente?', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('usuarios').delete().eq('id', id))) return;
     showToast('Cliente excluido!'); loadClientes(); loadDashboardStats();
 }
 
@@ -276,17 +374,17 @@ async function loadProjetos() {
         if (!data || data.length === 0) { tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhum projeto</td></tr>'; return; }
         const statusMap = { 'aguardando':'<span class="badge badge-warning">Aguardando</span>', 'em_andamento':'<span class="badge badge-info">Em Andamento</span>', 'em_revisao':'<span class="badge badge-purple">Em Revisao</span>', 'concluido':'<span class="badge badge-success">Concluido</span>' };
         tbody.innerHTML = data.map(p => `<tr>
-            <td>${p.titulo || '-'}</td>
-            <td>${p.usuarios?.nome_completo || '-'}</td>
+            <td>${esc(p.titulo || '-')}</td>
+            <td>${esc(p.usuarios?.nome_completo || '-')}</td>
             <td>${statusMap[p.status] || p.status}</td>
             <td><div class="progress-mini"><div class="progress-mini-fill" style="width:${p.progresso||0}%"></div></div><small>${p.progresso||0}%</small></td>
             <td>${formatDate(p.data_inicio || p.created_at)}</td>
             <td>
-                <button class="tbl-btn" onclick="openEditProjectModal('${p.id}')"><i class="fas fa-edit"></i></button>
-                <button class="tbl-btn danger" onclick="deleteProject('${p.id}')"><i class="fas fa-trash"></i></button>
+                <button class="tbl-btn" onclick="openEditProjectModal('${p.id}')" aria-label="Editar" title="Editar"><i class="fas fa-edit"></i></button>
+                <button class="tbl-btn danger" onclick="deleteProject('${p.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
             </td>
         </tr>`).join('');
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('projetosTableBody', e, 'loadProjetos()'); }
 }
 
 async function getClientesOptions(selectedId) {
@@ -313,12 +411,12 @@ async function openAddProjectModal() {
 }
 
 async function openEditProjectModal(id) {
-    const { data: p } = await supabase.from('projetos').select('*').eq('id', id).single();
-    if (!p) return;
+    const { data: p, error } = await supabase.from('projetos').select('*').eq('id', id).single();
+    if (error) { showToast(erroAmigavel(error), 'error'); return; }
     const opts = await getClientesOptions(p.cliente_id);
     openModal('Editar Projeto', `<form class="modal-form" onsubmit="saveProject(event)">
         <input type="hidden" id="projectId" value="${p.id}">
-        <div class="form-group"><label>Titulo</label><input type="text" id="projectTitulo" required value="${p.titulo||''}"></div>
+        <div class="form-group"><label>Titulo</label><input type="text" id="projectTitulo" required value="${esc(p.titulo)}"></div>
         <div class="form-row">
             <div class="form-group"><label>Cliente</label><select id="projectCliente" required><option value="">Selecione...</option>${opts}</select></div>
             <div class="form-group"><label>Status</label><select id="projectStatus"><option value="aguardando" ${p.status==='aguardando'?'selected':''}>Aguardando</option><option value="em_andamento" ${p.status==='em_andamento'?'selected':''}>Em Andamento</option><option value="em_revisao" ${p.status==='em_revisao'?'selected':''}>Em Revisao</option><option value="concluido" ${p.status==='concluido'?'selected':''}>Concluido</option></select></div>
@@ -327,7 +425,7 @@ async function openEditProjectModal(id) {
             <div class="form-group"><label>Progresso (%)</label><input type="number" id="projectProgresso" min="0" max="100" value="${p.progresso||0}"></div>
             <div class="form-group"><label>Data Inicio</label><input type="date" id="projectDataInicio" value="${p.data_inicio||''}"></div>
         </div>
-        <div class="form-group"><label>Descricao</label><textarea id="projectDescricao" rows="3">${p.descricao||''}</textarea></div>
+        <div class="form-group"><label>Descricao</label><textarea id="projectDescricao" rows="3">${esc(p.descricao)}</textarea></div>
         <div class="form-actions"><button type="button" class="btn-cancel" onclick="closeModal()">Cancelar</button><button type="submit" class="btn-submit">Salvar</button></div>
     </form>`);
 }
@@ -337,15 +435,15 @@ async function saveProject(e) {
     const id = document.getElementById('projectId').value;
     const payload = { titulo: document.getElementById('projectTitulo').value, cliente_id: document.getElementById('projectCliente').value, status: document.getElementById('projectStatus').value, progresso: parseInt(document.getElementById('projectProgresso').value)||0, data_inicio: document.getElementById('projectDataInicio').value||null, descricao: document.getElementById('projectDescricao').value };
     try {
-        if (id) { await supabase.from('projetos').update(payload).eq('id', id); showToast('Projeto atualizado!'); }
-        else { await supabase.from('projetos').insert([payload]); showToast('Projeto criado!'); }
-        closeModal(); loadProjetos(); loadDashboardStats();
-    } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+        if (id) { exigir(await supabase.from('projetos').update(payload).eq('id', id)); showToast('Projeto atualizado!'); }
+        else { exigir(await supabase.from('projetos').insert([payload])); showToast('Projeto criado!'); }
+        closeModal(true); loadProjetos(); loadDashboardStats();
+    } catch (e) { showToast(erroAmigavel(e), 'error'); }
 }
 
 async function deleteProject(id) {
-    if (!confirm('Excluir este projeto?')) return;
-    await supabase.from('projetos').delete().eq('id', id);
+    if (!await confirmar('Excluir este projeto?', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('projetos').delete().eq('id', id))) return;
     showToast('Projeto excluido!'); loadProjetos(); loadDashboardStats();
 }
 
@@ -364,233 +462,25 @@ async function loadOrcamentos() {
             const status = isExpired ? statusMap['expired'] : (statusMap[o.status] || o.status);
             const link = `${window.location.origin}/orcamentos/?id=${o.id}`;
             return `<tr>
-                <td>${o.project_title || '-'}</td>
-                <td>${o.client_name || '-'}</td>
+                <td>${esc(o.project_title || '-')}</td>
+                <td>${esc(o.client_name || '-')}</td>
                 <td>${formatCurrency(o.total)}</td>
                 <td>${status}</td>
                 <td>${formatDate(o.created_at)}</td>
                 <td>
                     <button class="tbl-btn" onclick="copyToClipboard('${link}')" title="Copiar link"><i class="fas fa-link"></i></button>
                     <a href="${link}" target="_blank" class="tbl-btn" title="Abrir"><i class="fas fa-external-link-alt"></i></a>
-                    <button class="tbl-btn danger" onclick="deleteOrcamento('${o.id}')"><i class="fas fa-trash"></i></button>
+                    <button class="tbl-btn danger" onclick="deleteOrcamento('${o.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
                 </td>
             </tr>`;
         }).join('');
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('orcamentosTableBody', e, 'loadOrcamentos()'); }
 }
 
 async function deleteOrcamento(id) {
-    if (!confirm('Excluir este orcamento?')) return;
-    await supabase.from('orcamentos').delete().eq('id', id);
+    if (!await confirmar('Excluir este orcamento?', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('orcamentos').delete().eq('id', id))) return;
     showToast('Orcamento excluido!'); loadOrcamentos();
-}
-
-function copyToClipboard(text) {
-    navigator.clipboard.writeText(text);
-    showToast('Link copiado!');
-}
-
-// ========================================
-// FOTOGRAFIA - GALERIAS & SELECOES
-// ========================================
-async function loadGalerias() {
-    try {
-        const { data, error } = await supabase.from('galerias').select('*').order('criado_em', { ascending: false });
-        if (error) throw error;
-        const container = document.getElementById('galeriasGrid');
-        if (!data || data.length === 0) { container.innerHTML = '<p class="empty">Nenhuma galeria criada</p>'; return; }
-        container.innerHTML = data.map(g => {
-            const numFotos = g.fotos ? g.fotos.length : 0;
-            const link = `${window.location.origin}/fotografia/galeria.html?codigo=${g.codigo}`;
-            return `<div class="galeria-row">
-                <div class="galeria-row-info">
-                    <strong>${g.nome_album || g.codigo.toUpperCase()}</strong>
-                    <span>${numFotos} foto${numFotos!==1?'s':''} · ${formatDate(g.criado_em)} · Codigo: ${g.codigo}</span>
-                </div>
-                <div class="galeria-row-actions">
-                    <button class="tbl-btn" onclick="copyToClipboard('${link}')" title="Copiar link"><i class="fas fa-link"></i></button>
-                    <a href="${link}" target="_blank" class="tbl-btn" title="Visualizar"><i class="fas fa-external-link-alt"></i></a>
-                    <button class="tbl-btn danger" onclick="deleteGaleria('${g.codigo}','${g.id}')"><i class="fas fa-trash"></i></button>
-                </div>
-            </div>`;
-        }).join('');
-    } catch (e) { console.error(e); }
-}
-
-async function deleteGaleria(codigo, id) {
-    if (!confirm('Excluir galeria "' + codigo.toUpperCase() + '"?')) return;
-    await supabase.from('galerias').delete().eq('id', id);
-    showToast('Galeria excluida!'); loadGalerias(); loadDashboardStats();
-}
-
-async function loadSelecoes() {
-    try {
-        const { data, error } = await supabase.from('selecoes').select('*').order('criado_em', { ascending: false });
-        if (error) throw error;
-        const container = document.getElementById('selecoesGrid');
-        if (!data || data.length === 0) { container.innerHTML = '<p class="empty">Nenhuma selecao recebida</p>'; return; }
-        container.innerHTML = data.map(s => {
-            const numFotos = s.fotos_selecionadas ? s.fotos_selecionadas.length : 0;
-            const codigos = s.fotos_selecionadas ? s.fotos_selecionadas.map(f => f.split('/').pop()).join(', ') : '';
-            return `<div class="galeria-row">
-                <div class="galeria-row-info">
-                    <strong>${esc(s.nome_cliente || 'Sem nome')}</strong>
-                    <span>Galeria: ${esc(s.codigo.toUpperCase())} · ${numFotos} foto(s) · ${formatDate(s.criado_em)}</span>
-                    ${codigos ? `<span style="color:var(--gold);font-family:monospace;font-size:0.7rem;word-break:break-all;line-height:1.8;">${esc(codigos)}</span>` : ''}
-                    ${s.mensagem ? `<span style="color:rgba(255,255,255,0.4);font-style:italic;font-size:0.78rem;">"${esc(s.mensagem)}"</span>` : ''}
-                </div>
-                <div class="galeria-row-actions">
-                    <button class="tbl-btn" onclick="viewSelecao(${esc(JSON.stringify(s.fotos_selecionadas))})" title="Ver fotos"><i class="fas fa-eye"></i></button>
-                    <button class="tbl-btn danger" onclick="deleteSelecao('${s.id}')"><i class="fas fa-trash"></i></button>
-                </div>
-            </div>`;
-        }).join('');
-    } catch (e) { console.error(e); }
-}
-
-async function deleteSelecao(id) {
-    if (!confirm('Excluir esta selecao?')) return;
-    await supabase.from('selecoes').delete().eq('id', id);
-    showToast('Selecao excluida!'); loadSelecoes();
-}
-
-function viewSelecao(fotos) {
-    // Extrair o codigo legivel de cada foto (parte final do public_id)
-    const fotosComCodigo = fotos.map(f => {
-        const codigo = f.split('/').pop(); // pega a parte depois da ultima barra
-        const thumb = `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/w_300,q_70/${f}.jpg`;
-        return { publicId: f, codigo, thumb };
-    });
-
-    const grid = fotosComCodigo.map(f => `
-        <div style="position:relative;">
-            <img src="${esc(f.thumb)}" style="width:100%;border-radius:6px;display:block;">
-            <div style="background:rgba(0,0,0,0.75);color:#C6A972;font-size:0.6rem;font-family:monospace;padding:0.25rem 0.4rem;text-align:center;border-radius:0 0 6px 6px;letter-spacing:0.03em;word-break:break-all;">
-                ${esc(f.codigo)}
-            </div>
-        </div>
-    `).join('');
-
-    const codigosLista = fotosComCodigo.map(f => f.codigo).join('\n');
-
-    openModal('Fotos Selecionadas (' + fotos.length + ')', `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;padding-bottom:0.75rem;border-bottom:1px solid var(--border-subtle);">
-            <span style="font-size:0.78rem;color:var(--white-dim);">${fotos.length} foto${fotos.length!==1?'s':''} selecionadas</span>
-            <button onclick="downloadCodigosTxt(${JSON.stringify(fotosComCodigo.map(f=>f.codigo)).replace(/"/g,'&quot;')})" style="background:var(--gold);color:var(--black);border:none;padding:0.45rem 1rem;font-size:0.7rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;font-family:var(--font-body);display:inline-flex;align-items:center;gap:0.4rem;">
-                <i class="fas fa-file-alt"></i> Baixar Codigos (.txt)
-            </button>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:0.75rem;">${grid}</div>
-    `);
-}
-
-function downloadCodigosTxt(codigos) {
-    const conteudo = codigos.join('\n');
-    const blob = new Blob([conteudo], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'codigos_selecionados.txt';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-}
-
-// ========================================
-// UPLOAD GALERIA MODAL
-// ========================================
-let uploadFiles = [];
-
-function openUploadGaleriaModal() {
-    uploadFiles = [];
-    openModal('Nova Galeria de Fotos', `<form class="modal-form" onsubmit="uploadGaleria(event)">
-        <div class="form-group"><label>Nome do Album</label><input type="text" id="uploadNomeAlbum" required placeholder="Ex: Ensaio Maria"></div>
-        <div class="form-row">
-            <div class="form-group"><label>Codigo de Acesso</label><input type="text" id="uploadCodigo" required placeholder="Ex: maria2026"></div>
-            <div class="form-group"><label>Fotos Inclusas</label><input type="number" id="uploadFotosInclusas" value="15" min="1"></div>
-        </div>
-        <div class="form-group"><label>Valor Foto Extra (R$)</label><input type="number" id="uploadValorExtra" value="25" min="0" step="0.01"></div>
-        <div class="dropzone" id="uploadDropzone" onclick="document.getElementById('uploadFileInput').click()">
-            <i class="fas fa-cloud-upload-alt"></i>
-            <p>Arraste fotos ou clique para selecionar</p>
-            <small>JPG, PNG, WebP</small>
-        </div>
-        <input type="file" id="uploadFileInput" style="display:none" multiple accept="image/*" onchange="handleUploadFiles(this.files)">
-        <div class="preview-grid" id="uploadPreviewGrid"></div>
-        <div class="form-actions"><button type="button" class="btn-cancel" onclick="closeModal()">Cancelar</button><button type="submit" class="btn-submit" id="btnDoUpload">Enviar Fotos</button></div>
-    </form>`);
-
-    // Drag & drop
-    setTimeout(() => {
-        const dz = document.getElementById('uploadDropzone');
-        if (dz) {
-            dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
-            dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
-            dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('dragover'); handleUploadFiles(e.dataTransfer.files); });
-        }
-    }, 100);
-}
-
-function handleUploadFiles(files) {
-    uploadFiles = [...uploadFiles, ...Array.from(files).filter(f => f.type.startsWith('image/'))];
-    renderUploadPreviews();
-}
-
-function renderUploadPreviews() {
-    const grid = document.getElementById('uploadPreviewGrid');
-    if (!grid) return;
-    grid.innerHTML = uploadFiles.map((file, i) => {
-        const url = URL.createObjectURL(file);
-        return `<div class="preview-item"><img src="${url}"><button class="remove-preview" onclick="removeUploadFile(${i})"><i class="fas fa-times"></i></button></div>`;
-    }).join('');
-}
-
-function removeUploadFile(i) {
-    uploadFiles.splice(i, 1);
-    renderUploadPreviews();
-}
-
-async function uploadGaleria(e) {
-    e.preventDefault();
-    const codigo = document.getElementById('uploadCodigo').value.trim().toLowerCase().replace(/\s+/g, '_');
-    const nomeAlbum = document.getElementById('uploadNomeAlbum').value.trim();
-    const fotosInclusas = parseInt(document.getElementById('uploadFotosInclusas').value) || 15;
-    const valorExtra = parseFloat(document.getElementById('uploadValorExtra').value) || 25;
-
-    if (!codigo || uploadFiles.length === 0) { showToast('Preencha o codigo e selecione fotos', 'error'); return; }
-
-    const btn = document.getElementById('btnDoUpload');
-    btn.textContent = 'Enviando...';
-    btn.disabled = true;
-
-    const uploadedUrls = [];
-    for (const file of uploadFiles) {
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('upload_preset', UPLOAD_PRESET);
-        formData.append('tags', codigo);
-        try {
-            const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, { method: 'POST', body: formData });
-            const data = await res.json();
-            if (data.public_id) uploadedUrls.push(data.public_id);
-        } catch (err) { console.error(err); }
-    }
-
-    // Save to Supabase
-    try {
-        const { data: existing } = await supabase.from('galerias').select('id, fotos').eq('codigo', codigo).maybeSingle();
-        if (existing) {
-            const allFotos = [...(existing.fotos || []), ...uploadedUrls];
-            await supabase.from('galerias').update({ fotos: allFotos, nome_album: nomeAlbum, fotos_inclusas: fotosInclusas, valor_foto_extra: valorExtra }).eq('id', existing.id);
-        } else {
-            await supabase.from('galerias').insert([{ codigo, fotos: uploadedUrls, nome_album: nomeAlbum, fotos_inclusas: fotosInclusas, valor_foto_extra: valorExtra }]);
-        }
-        showToast(`${uploadedUrls.length} fotos enviadas com sucesso!`);
-        closeModal();
-        loadGalerias();
-        loadDashboardStats();
-    } catch (err) { showToast('Erro ao salvar: ' + err.message, 'error'); }
 }
 
 // ========================================
@@ -609,13 +499,13 @@ async function loadFinanceiro() {
                 return `<tr>
                     <td>${formatDate(t.data)}</td>
                     <td>${t.tipo==='receita'?'<span class="badge badge-success">Receita</span>':'<span class="badge badge-danger">Despesa</span>'}</td>
-                    <td>${t.descricao||'-'}</td>
-                    <td>${t.categoria||'-'}</td>
-                    <td>${t.metodo_pagamento||'-'}</td>
+                    <td>${esc(t.descricao||'-')}</td>
+                    <td>${esc(t.categoria||'-')}</td>
+                    <td>${esc(t.metodo_pagamento||'-')}</td>
                     <td>${formatCurrency(t.valor)}</td>
                     <td>
-                        <button class="tbl-btn" onclick="openEditTransactionModal('${t.id}')"><i class="fas fa-edit"></i></button>
-                        <button class="tbl-btn danger" onclick="deleteTransaction('${t.id}')"><i class="fas fa-trash"></i></button>
+                        <button class="tbl-btn" onclick="openEditTransactionModal('${t.id}')" aria-label="Editar" title="Editar"><i class="fas fa-edit"></i></button>
+                        <button class="tbl-btn danger" onclick="deleteTransaction('${t.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
                     </td>
                 </tr>`;
             }).join('');
@@ -623,7 +513,7 @@ async function loadFinanceiro() {
         document.getElementById('totalReceitas').textContent = formatCurrency(totalR);
         document.getElementById('totalDespesas').textContent = formatCurrency(totalD);
         document.getElementById('saldoLiquido').textContent = formatCurrency(totalR - totalD);
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('financeiroTableBody', e, 'loadFinanceiro()'); }
 }
 
 function openAddTransactionModal(tipo) {
@@ -633,7 +523,7 @@ function openAddTransactionModal(tipo) {
         <input type="hidden" id="transId" value=""><input type="hidden" id="transTipo" value="${tipo}">
         <div class="form-row">
             <div class="form-group"><label>Valor (R$)</label><input type="number" id="transValor" step="0.01" min="0" required placeholder="0.00"></div>
-            <div class="form-group"><label>Data</label><input type="date" id="transData" required value="${new Date().toISOString().split('T')[0]}"></div>
+            <div class="form-group"><label>Data</label><input type="date" id="transData" required value="${dataLocal()}"></div>
         </div>
         <div class="form-group"><label>Descricao</label><input type="text" id="transDescricao" required placeholder="Descricao"></div>
         <div class="form-row">
@@ -645,8 +535,8 @@ function openAddTransactionModal(tipo) {
 }
 
 async function openEditTransactionModal(id) {
-    const { data: t } = await supabase.from('transacoes').select('*').eq('id', id).single();
-    if (!t) return;
+    const { data: t, error } = await supabase.from('transacoes').select('*').eq('id', id).single();
+    if (error) { showToast(erroAmigavel(error), 'error'); return; }
     const cats = t.tipo==='receita' ? ['Ensaio Fotografico','Fotos Extras','Edicao','Produtos','Outros'] : ['Equipamento','Software','Marketing','Transporte','Educacao','Estudio','Outros'];
     const metodos = ['PIX','Cartao Credito','Cartao Debito','Transferencia','Dinheiro','Boleto'];
     openModal(`Editar ${t.tipo==='receita'?'Receita':'Despesa'}`, `<form class="modal-form" onsubmit="saveTransaction(event)">
@@ -655,7 +545,7 @@ async function openEditTransactionModal(id) {
             <div class="form-group"><label>Valor (R$)</label><input type="number" id="transValor" step="0.01" min="0" required value="${t.valor}"></div>
             <div class="form-group"><label>Data</label><input type="date" id="transData" required value="${t.data||''}"></div>
         </div>
-        <div class="form-group"><label>Descricao</label><input type="text" id="transDescricao" required value="${t.descricao||''}"></div>
+        <div class="form-group"><label>Descricao</label><input type="text" id="transDescricao" required value="${esc(t.descricao)}"></div>
         <div class="form-row">
             <div class="form-group"><label>Categoria</label><select id="transCategoria">${cats.map(c=>`<option value="${c}" ${c===t.categoria?'selected':''}>${c}</option>`).join('')}</select></div>
             <div class="form-group"><label>Metodo</label><select id="transMetodo">${metodos.map(m=>`<option value="${m}" ${m===t.metodo_pagamento?'selected':''}>${m}</option>`).join('')}</select></div>
@@ -669,15 +559,15 @@ async function saveTransaction(e) {
     const id = document.getElementById('transId').value;
     const payload = { tipo: document.getElementById('transTipo').value, valor: parseFloat(document.getElementById('transValor').value), data: document.getElementById('transData').value, descricao: document.getElementById('transDescricao').value, categoria: document.getElementById('transCategoria').value, metodo_pagamento: document.getElementById('transMetodo').value };
     try {
-        if (id) { await supabase.from('transacoes').update(payload).eq('id', id); showToast('Transacao atualizada!'); }
-        else { await supabase.from('transacoes').insert([payload]); showToast('Transacao registrada!'); }
-        closeModal(); loadFinanceiro(); loadDashboardStats();
-    } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+        if (id) { exigir(await supabase.from('transacoes').update(payload).eq('id', id)); showToast('Transacao atualizada!'); }
+        else { exigir(await supabase.from('transacoes').insert([payload])); showToast('Transacao registrada!'); }
+        closeModal(true); loadFinanceiro(); loadDashboardStats();
+    } catch (e) { showToast(erroAmigavel(e), 'error'); }
 }
 
 async function deleteTransaction(id) {
-    if (!confirm('Excluir transacao?')) return;
-    await supabase.from('transacoes').delete().eq('id', id);
+    if (!await confirmar('Excluir transacao?', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('transacoes').delete().eq('id', id))) return;
     showToast('Excluida!'); loadFinanceiro(); loadDashboardStats();
 }
 
@@ -691,16 +581,16 @@ async function loadPortfolio() {
         const tbody = document.getElementById('portfolioTableBody');
         if (!data || data.length === 0) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum item</td></tr>'; return; }
         tbody.innerHTML = data.map(item => `<tr>
-            <td>${item.titulo||'-'}</td>
-            <td>${item.categoria||'-'}</td>
-            <td>${item.destaque?'<i class="fas fa-star" style="color:var(--gold)"></i>':'-'}</td>
+            <td>${esc(item.titulo||'-')}</td>
+            <td>${esc(item.categoria||'-')}</td>
+            <td>${item.destaque?'<i class="fas fa-star" style="color:var(--ambar)"></i>':'-'}</td>
             <td>${formatDate(item.created_at)}</td>
             <td>
-                <button class="tbl-btn" onclick="openEditPortfolioModal('${item.id}')"><i class="fas fa-edit"></i></button>
-                <button class="tbl-btn danger" onclick="deletePortfolio('${item.id}')"><i class="fas fa-trash"></i></button>
+                <button class="tbl-btn" onclick="openEditPortfolioModal('${item.id}')" aria-label="Editar" title="Editar"><i class="fas fa-edit"></i></button>
+                <button class="tbl-btn danger" onclick="deletePortfolio('${item.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
             </td>
         </tr>`).join('');
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('portfolioTableBody', e, 'loadPortfolio()'); }
 }
 
 function openAddPortfolioModal() {
@@ -718,17 +608,17 @@ function openAddPortfolioModal() {
 }
 
 async function openEditPortfolioModal(id) {
-    const { data: item } = await supabase.from('portfolio').select('*').eq('id', id).single();
-    if (!item) return;
+    const { data: item, error } = await supabase.from('portfolio').select('*').eq('id', id).single();
+    if (error) { showToast(erroAmigavel(error), 'error'); return; }
     openModal('Editar Item', `<form class="modal-form" onsubmit="savePortfolio(event)">
         <input type="hidden" id="portfolioId" value="${item.id}">
-        <div class="form-group"><label>Titulo</label><input type="text" id="portfolioTitulo" required value="${item.titulo||''}"></div>
+        <div class="form-group"><label>Titulo</label><input type="text" id="portfolioTitulo" required value="${esc(item.titulo)}"></div>
         <div class="form-row">
             <div class="form-group"><label>Categoria</label><select id="portfolioCategoria"><option value="corporativa" ${item.categoria==='corporativa'?'selected':''}>Corporativa</option><option value="ensaio-pessoal" ${item.categoria==='ensaio-pessoal'?'selected':''}>Ensaio Pessoal</option><option value="eventos" ${item.categoria==='eventos'?'selected':''}>Eventos</option><option value="produto" ${item.categoria==='produto'?'selected':''}>Produto</option><option value="outros" ${item.categoria==='outros'?'selected':''}>Outros</option></select></div>
             <div class="form-group"><label>Destaque</label><select id="portfolioDestaque"><option value="false" ${!item.destaque?'selected':''}>Nao</option><option value="true" ${item.destaque?'selected':''}>Sim</option></select></div>
         </div>
-        <div class="form-group"><label>URL da Imagem</label><input type="url" id="portfolioImagem" value="${item.imagem_url||''}"></div>
-        <div class="form-group"><label>Descricao</label><textarea id="portfolioDescricao" rows="3">${item.descricao||''}</textarea></div>
+        <div class="form-group"><label>URL da Imagem</label><input type="url" id="portfolioImagem" value="${esc(item.imagem_url)}"></div>
+        <div class="form-group"><label>Descricao</label><textarea id="portfolioDescricao" rows="3">${esc(item.descricao)}</textarea></div>
         <div class="form-actions"><button type="button" class="btn-cancel" onclick="closeModal()">Cancelar</button><button type="submit" class="btn-submit">Salvar</button></div>
     </form>`);
 }
@@ -738,15 +628,15 @@ async function savePortfolio(e) {
     const id = document.getElementById('portfolioId').value;
     const payload = { titulo: document.getElementById('portfolioTitulo').value, categoria: document.getElementById('portfolioCategoria').value, destaque: document.getElementById('portfolioDestaque').value==='true', imagem_url: document.getElementById('portfolioImagem').value||null, descricao: document.getElementById('portfolioDescricao').value };
     try {
-        if (id) { await supabase.from('portfolio').update(payload).eq('id', id); showToast('Atualizado!'); }
-        else { await supabase.from('portfolio').insert([payload]); showToast('Adicionado!'); }
-        closeModal(); loadPortfolio();
-    } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+        if (id) { exigir(await supabase.from('portfolio').update(payload).eq('id', id)); showToast('Atualizado!'); }
+        else { exigir(await supabase.from('portfolio').insert([payload])); showToast('Adicionado!'); }
+        closeModal(true); loadPortfolio();
+    } catch (e) { showToast(erroAmigavel(e), 'error'); }
 }
 
 async function deletePortfolio(id) {
-    if (!confirm('Excluir item?')) return;
-    await supabase.from('portfolio').delete().eq('id', id);
+    if (!await confirmar('Excluir item?', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('portfolio').delete().eq('id', id))) return;
     showToast('Excluido!'); loadPortfolio();
 }
 
@@ -760,16 +650,16 @@ async function loadDepoimentos() {
         const tbody = document.getElementById('depoimentosTableBody');
         if (!data || data.length === 0) { tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum depoimento</td></tr>'; return; }
         tbody.innerHTML = data.map(d => `<tr>
-            <td>${d.nome||'-'}</td>
-            <td>${d.empresa||'-'}</td>
-            <td>${(d.texto||'').substring(0,50)}${(d.texto||'').length>50?'...':''}</td>
+            <td>${esc(d.nome||'-')}</td>
+            <td>${esc(d.empresa||'-')}</td>
+            <td>${esc((d.texto||'').substring(0,50))}${(d.texto||'').length>50?'...':''}</td>
             <td>${d.ativo?'<span class="badge badge-success">Ativo</span>':'<span class="badge badge-warning">Inativo</span>'}</td>
             <td>
-                <button class="tbl-btn" onclick="openEditDepoimentoModal('${d.id}')"><i class="fas fa-edit"></i></button>
-                <button class="tbl-btn danger" onclick="deleteDepoimento('${d.id}')"><i class="fas fa-trash"></i></button>
+                <button class="tbl-btn" onclick="openEditDepoimentoModal('${d.id}')" aria-label="Editar" title="Editar"><i class="fas fa-edit"></i></button>
+                <button class="tbl-btn danger" onclick="deleteDepoimento('${d.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
             </td>
         </tr>`).join('');
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('depoimentosTableBody', e, 'loadDepoimentos()'); }
 }
 
 function openAddDepoimentoModal() {
@@ -789,15 +679,15 @@ function openAddDepoimentoModal() {
 }
 
 async function openEditDepoimentoModal(id) {
-    const { data: d } = await supabase.from('depoimentos').select('*').eq('id', id).single();
-    if (!d) return;
+    const { data: d, error } = await supabase.from('depoimentos').select('*').eq('id', id).single();
+    if (error) { showToast(erroAmigavel(error), 'error'); return; }
     openModal('Editar Depoimento', `<form class="modal-form" onsubmit="saveDepoimento(event)">
         <input type="hidden" id="depoimentoId" value="${d.id}">
         <div class="form-row">
-            <div class="form-group"><label>Nome</label><input type="text" id="depoimentoNome" required value="${d.nome||''}"></div>
-            <div class="form-group"><label>Empresa</label><input type="text" id="depoimentoEmpresa" value="${d.empresa||''}"></div>
+            <div class="form-group"><label>Nome</label><input type="text" id="depoimentoNome" required value="${esc(d.nome)}"></div>
+            <div class="form-group"><label>Empresa</label><input type="text" id="depoimentoEmpresa" value="${esc(d.empresa)}"></div>
         </div>
-        <div class="form-group"><label>Depoimento</label><textarea id="depoimentoTexto" rows="4" required>${d.texto||''}</textarea></div>
+        <div class="form-group"><label>Depoimento</label><textarea id="depoimentoTexto" rows="4" required>${esc(d.texto)}</textarea></div>
         <div class="form-row">
             <div class="form-group"><label>Nota (1-5)</label><input type="number" id="depoimentoNota" min="1" max="5" value="${d.nota||5}"></div>
             <div class="form-group"><label>Ativo</label><select id="depoimentoAtivo"><option value="true" ${d.ativo?'selected':''}>Sim</option><option value="false" ${!d.ativo?'selected':''}>Nao</option></select></div>
@@ -811,15 +701,15 @@ async function saveDepoimento(e) {
     const id = document.getElementById('depoimentoId').value;
     const payload = { nome: document.getElementById('depoimentoNome').value, empresa: document.getElementById('depoimentoEmpresa').value, texto: document.getElementById('depoimentoTexto').value, nota: parseInt(document.getElementById('depoimentoNota').value)||5, ativo: document.getElementById('depoimentoAtivo').value==='true' };
     try {
-        if (id) { await supabase.from('depoimentos').update(payload).eq('id', id); showToast('Atualizado!'); }
-        else { await supabase.from('depoimentos').insert([payload]); showToast('Adicionado!'); }
-        closeModal(); loadDepoimentos();
-    } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+        if (id) { exigir(await supabase.from('depoimentos').update(payload).eq('id', id)); showToast('Atualizado!'); }
+        else { exigir(await supabase.from('depoimentos').insert([payload])); showToast('Adicionado!'); }
+        closeModal(true); loadDepoimentos();
+    } catch (e) { showToast(erroAmigavel(e), 'error'); }
 }
 
 async function deleteDepoimento(id) {
-    if (!confirm('Excluir depoimento?')) return;
-    await supabase.from('depoimentos').delete().eq('id', id);
+    if (!await confirmar('Excluir depoimento?', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('depoimentos').delete().eq('id', id))) return;
     showToast('Excluido!'); loadDepoimentos();
 }
 
@@ -828,7 +718,7 @@ async function deleteDepoimento(id) {
 // ========================================
 async function loadConfiguracoes() {
     try {
-        const { data } = await supabase.from('configuracoes').select('*').single();
+        const data = exigir(await supabase.from('configuracoes').select('*').limit(1).maybeSingle());
         if (!data) return;
         document.getElementById('configWhatsapp').value = data.whatsapp || '';
         document.getElementById('configEmail').value = data.email || '';
@@ -837,26 +727,119 @@ async function loadConfiguracoes() {
         document.getElementById('configTitulo').value = data.titulo || '';
         document.getElementById('configSubtitulo').value = data.subtitulo || '';
         document.getElementById('configSobre').value = data.sobre || '';
-    } catch (e) { console.error(e); }
+    } catch (e) { showToast(erroAmigavel(e), 'error'); }
 }
 
 async function saveConfiguracoes() {
     const payload = { whatsapp: document.getElementById('configWhatsapp').value, email: document.getElementById('configEmail').value, instagram: document.getElementById('configInstagram').value, linkedin: document.getElementById('configLinkedin').value, titulo: document.getElementById('configTitulo').value, subtitulo: document.getElementById('configSubtitulo').value, sobre: document.getElementById('configSobre').value };
     try {
-        const { data: existing } = await supabase.from('configuracoes').select('id').single();
-        if (existing) { await supabase.from('configuracoes').update(payload).eq('id', existing.id); }
-        else { await supabase.from('configuracoes').insert([payload]); }
+        const existing = exigir(await supabase.from('configuracoes').select('id').limit(1).maybeSingle());
+        if (existing) { exigir(await supabase.from('configuracoes').update(payload).eq('id', existing.id)); }
+        else { exigir(await supabase.from('configuracoes').insert([payload])); }
         showToast('Configuracoes salvas!');
-    } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+    } catch (e) { showToast(erroAmigavel(e), 'error'); }
 }
 
 // ========================================
-// INIT
+// ENVIO AO CLOUDINARY (entregas e backgrounds)
+// Varias fotos ao mesmo tempo, com nova tentativa e progresso real.
 // ========================================
-document.addEventListener('DOMContentLoaded', () => {
-    loadDashboardStats();
-});
+function uploadToCloudinary(file, tag, aoAndar = () => {}) {
+    const tentar = () => new Promise((ok, erro) => {
+        const dados = new FormData();
+        dados.append('file', file);
+        dados.append('upload_preset', UPLOAD_PRESET);
+        dados.append('tags', tag);
+        const x = new XMLHttpRequest();
+        x.open('POST', `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`);
+        x.timeout = 300000;
+        x.upload.onprogress = (e) => { if (e.lengthComputable) aoAndar(e.loaded / e.total); };
+        x.onload = () => {
+            let r = {};
+            try { r = JSON.parse(x.responseText); } catch { /* resposta invalida */ }
+            if (r.public_id) return ok(r.public_id);
+            erro(Object.assign(new Error(r.error?.message || `Erro ${x.status}`), { definitivo: x.status >= 400 && x.status < 500 && x.status !== 420 && x.status !== 429 }));
+        };
+        x.onerror = () => erro(new Error('Sem conexão'));
+        x.ontimeout = () => erro(new Error('A conexão demorou demais'));
+        x.send(dados);
+    });
+    return (async () => {
+        for (let n = 1; ; n++) {
+            try { return await tentar(); }
+            catch (e) {
+                if (e.definitivo || n >= 4) throw e;
+                aoAndar(0);
+                await espera(1500 * 2 ** (n - 1));
+            }
+        }
+    })();
+}
 
+// Envia uma lista. Guarda o que ja subiu para nao repetir se algo falhar.
+// Devolve { ids (na ordem), falhas: [{ nome, erro }] }
+async function enviarLote(arquivos, tag, memoria, mostrar) {
+    const ids = new Array(arquivos.length), falhas = [], partes = new Array(arquivos.length).fill(0);
+    let proximo = 0, prontas = 0;
+    const desenhar = () => mostrar(prontas, arquivos.length, Math.floor(partes.reduce((s, p) => s + p, 0) / arquivos.length * 100));
+    const trabalhar = async () => {
+        while (proximo < arquivos.length) {
+            const i = proximo++, f = arquivos[i], chave = chaveArquivo(f);
+            try {
+                ids[i] = memoria.ler(chave) || await uploadToCloudinary(f, tag, p => { partes[i] = p; desenhar(); });
+                memoria.gravar(chave, ids[i]);
+                prontas++;
+            } catch (e) { falhas.push({ nome: f.name, erro: e.message }); }
+            partes[i] = 1;
+            desenhar();
+        }
+    };
+    desenhar();
+    await Promise.all([trabalhar(), trabalhar(), trabalhar()]);
+    return { ids: ids.filter(Boolean), falhas };
+}
+
+// Lembra, por entrega, quais arquivos ja subiram (sobrevive a fechar o navegador)
+function memoriaEnvio(nome) {
+    const k = 'jvc-lote-' + nome;
+    let m = {};
+    try { m = JSON.parse(localStorage.getItem(k)) || {}; } catch { /* vazio */ }
+    return {
+        ler: (c) => m[c],
+        gravar: (c, id) => { m[c] = id; try { localStorage.setItem(k, JSON.stringify(m)); } catch { /* sem espaco: segue so na memoria */ } },
+        limpar: () => { try { localStorage.removeItem(k); } catch { /* nada */ } }
+    };
+}
+
+const loteHTML = (feitas, total, pct) => `<div class="envio-painel"><div class="envio-pct">${pct}<small>%</small></div><div class="envio-meio"><b>Enviando ${feitas} de ${total}</b><div class="barra grande"><i style="width:${pct}%"></i></div><span>Não feche esta aba até terminar.</span></div></div>`;
+const falhasHTML = (falhas) => `<div class="aviso alerta"><b>${falhas.length === 1 ? '1 foto falhou' : `${falhas.length} fotos falharam`}.</b> Clique em enviar de novo: só as que faltam serão enviadas.<ul>${falhas.slice(0, 8).map(f => `<li>${esc(f.nome)}: ${esc(f.erro)}</li>`).join('')}${falhas.length > 8 ? `<li>e mais ${falhas.length - 8}</li>` : ''}</ul></div>`;
+
+function ligarDropzone(id, aoReceber) {
+    const dz = document.getElementById(id);
+    if (!dz) return;
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('dragover'); modalMarcarAlterado(); aoReceber(e.dataTransfer.files); });
+}
+
+// Junta novas fotos sem repetir as que ja estao na lista
+function juntarFotos(lista, files) {
+    const tem = new Set(lista.map(chaveArquivo));
+    const novas = Array.from(files).filter(f => {
+        const chave = chaveArquivo(f);
+        if (!f.type.startsWith('image/') || tem.has(chave)) return false;
+        tem.add(chave);
+        return true;
+    });
+    return [...lista, ...novas];
+}
+
+function desenharPrevias(id, arquivos, remover, estilo = '') {
+    const grade = document.getElementById(id);
+    if (!grade) return;
+    grade.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src));
+    grade.innerHTML = arquivos.map((f, i) => `<div class="preview-item" style="${estilo}"><img src="${URL.createObjectURL(f)}" alt=""><button type="button" class="remove-preview" onclick="${remover}(${i})" aria-label="Remover ${esc(f.name)}"><i class="fas fa-times"></i></button></div>`).join('');
+}
 
 // ========================================
 // ENTREGAS DE FOTOS
@@ -866,133 +849,98 @@ let entregaFotosFiles = [];
 
 async function loadEntregas() {
     try {
-        const { data, error } = await supabase.from('entregas').select('*').order('created_at', { ascending: false });
-        if (error) throw error;
+        const data = exigir(await supabase.from('entregas').select('*').order('created_at', { ascending: false }));
         const container = document.getElementById('entregasGrid');
-        if (!data || data.length === 0) { container.innerHTML = '<p class="empty">Nenhuma entrega criada</p>'; return; }
+        if (!data.length) { container.innerHTML = '<p class="empty">Nenhuma entrega criada</p>'; return; }
         container.innerHTML = data.map(e => {
-            const numFotos = e.fotos ? e.fotos.length : 0;
-            const link = `${window.location.origin}/entrega/?id=${e.codigo}`;
+            const n = (e.fotos || []).length;
+            const link = esc(`${window.location.origin}/entrega/?id=${encodeURIComponent(e.codigo)}`);
             return `<div class="galeria-row">
                 <div class="galeria-row-info">
-                    <strong>${e.cliente_nome}</strong>
-                    <span>${numFotos} foto${numFotos!==1?'s':''} · ${formatDate(e.created_at)} · Codigo: ${e.codigo}</span>
+                    <strong>${esc(e.cliente_nome)}</strong>
+                    <span>${n} foto${n !== 1 ? 's' : ''} · ${formatDate(e.created_at)} · Código: ${esc(e.codigo)}</span>
                 </div>
                 <div class="galeria-row-actions">
-                    <button class="tbl-btn" onclick="copyToClipboard('${link}')" title="Copiar link"><i class="fas fa-link"></i></button>
-                    <a href="${link}" target="_blank" class="tbl-btn" title="Visualizar"><i class="fas fa-external-link-alt"></i></a>
-                    <button class="tbl-btn danger" onclick="deleteEntrega('${e.id}')"><i class="fas fa-trash"></i></button>
+                    <button type="button" class="tbl-btn" onclick="copyToClipboard('${link}')" title="Copiar link" aria-label="Copiar link"><i class="fas fa-link"></i></button>
+                    <a href="${link}" target="_blank" rel="noopener" class="tbl-btn" title="Visualizar" aria-label="Visualizar"><i class="fas fa-external-link-alt"></i></a>
+                    <button type="button" class="tbl-btn danger" onclick="deleteEntrega('${e.id}')" aria-label="Excluir"><i class="fas fa-trash"></i></button>
                 </div>
             </div>`;
         }).join('');
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('entregasGrid', e, 'loadEntregas()'); }
 }
 
 async function deleteEntrega(id) {
-    if (!confirm('Excluir esta entrega?')) return;
-    await supabase.from('entregas').delete().eq('id', id);
-    showToast('Entrega excluida!'); loadEntregas();
+    if (!await confirmar('Excluir esta entrega? O link do cliente para de funcionar.', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('entregas').delete().eq('id', id))) return;
+    showToast('Entrega excluída!'); loadEntregas();
 }
 
-function openAddEntregaModal() {
+async function openAddEntregaModal() {
     entregaCapaFile = null;
     entregaFotosFiles = [];
+    const { data: clientes } = await supabase.from('usuarios').select('id, nome_completo, email').order('nome_completo');
+    const opts = (clientes || []).map(c => `<option value="${c.id}">${esc(c.nome_completo || c.email)}</option>`).join('');
 
-    // Carregar clientes para o dropdown
-    supabase.from('usuarios').select('id, nome_completo, email').order('nome_completo').then(({ data: clientes }) => {
-        const opts = (clientes || []).map(c => `<option value="${c.id}">${esc(c.nome_completo || c.email)}</option>`).join('');
-
-        openModal('Nova Entrega de Fotos', `<form class="modal-form" onsubmit="saveEntrega(event)">
+    openModal('Nova Entrega de Fotos', `<form class="modal-form" onsubmit="saveEntrega(event)">
+        <p class="aviso alerta"><i class="fas fa-lock-open"></i> A entrega libera o download das fotos em alta. Crie só depois de receber o pagamento.</p>
         <div class="form-group">
-            <label>Cliente Vinculado (para acesso pelo login)</label>
-            <select id="entregaClienteId">
-                <option value="">Nenhum (acesso somente por link)</option>
-                ${opts}
-            </select>
+            <label for="entregaClienteId">Cliente vinculado (para acesso pelo login)</label>
+            <select id="entregaClienteId"><option value="">Nenhum (acesso somente por link)</option>${opts}</select>
         </div>
-        <div class="form-group">
-            <label>Nome do Cliente (exibido na pagina)</label>
-            <input type="text" id="entregaCliente" required placeholder="Nome completo do cliente">
+        <div class="form-row">
+            <div class="form-group"><label for="entregaCliente">Nome exibido na página</label>
+                <input type="text" id="entregaCliente" required placeholder="Nome completo do cliente"></div>
+            <div class="form-group"><label for="entregaCodigo">Início do link</label>
+                <input type="text" id="entregaCodigo" required placeholder="Ex: ensaio-maria">
+                <small>Completo com letras aleatórias, para ninguém adivinhar.</small></div>
         </div>
+        <div class="form-group"><label for="entregaHistoria">História do ensaio</label>
+            <textarea id="entregaHistoria" rows="3" placeholder="Conte um pouco sobre esse ensaio ou evento..."></textarea></div>
         <div class="form-group">
-            <label>Codigo de Acesso (para URL)</label>
-            <input type="text" id="entregaCodigo" required placeholder="Ex: ensaio-maria-2026">
-        </div>
-        <div class="form-group">
-            <label>Historia do Ensaio</label>
-            <textarea id="entregaHistoria" rows="4" placeholder="Conte um pouco sobre esse ensaio/evento..."></textarea>
-        </div>
-        <div class="form-group">
-            <label>Foto de Capa</label>
-            <div class="dropzone" id="capaDropzone" onclick="document.getElementById('capaInput').click()">
-                <i class="fas fa-image"></i>
-                <p>Clique ou arraste a foto de capa</p>
-            </div>
-            <input type="file" id="capaInput" style="display:none" accept="image/*" onchange="handleCapaFile(this.files)">
+            <label>Foto de capa</label>
+            <div class="dropzone baixa" id="capaDropzone" onclick="document.getElementById('capaInput').click()"><i class="fas fa-image"></i><p>Clique ou arraste a foto de capa</p></div>
+            <input type="file" id="capaInput" hidden accept="image/*" onchange="handleCapaFile(this.files)">
             <div id="capaPreview"></div>
         </div>
         <div class="form-group">
-            <label>Fotos do Album</label>
-            <div class="dropzone" id="fotosDropzone" onclick="document.getElementById('fotosInput').click()">
-                <i class="fas fa-cloud-upload-alt"></i>
-                <p>Arraste as fotos ou clique para selecionar</p>
-                <small>JPG, PNG, WebP</small>
-            </div>
-            <input type="file" id="fotosInput" style="display:none" multiple accept="image/*" onchange="handleEntregaFotos(this.files)">
+            <label>Fotos do álbum <span id="entregaContagem"></span></label>
+            <div class="dropzone baixa" id="fotosDropzone" onclick="document.getElementById('fotosInput').click()"><i class="fas fa-cloud-upload-alt"></i><p>Arraste as fotos ou clique para selecionar</p><small>JPG, PNG, WebP</small></div>
+            <input type="file" id="fotosInput" hidden multiple accept="image/*" onchange="handleEntregaFotos(this.files); this.value=''">
             <div class="preview-grid" id="entregaPreviewGrid"></div>
         </div>
+        <div id="entregaAndamento"></div>
         <div class="form-actions">
             <button type="button" class="btn-cancel" onclick="closeModal()">Cancelar</button>
-            <button type="submit" class="btn-submit" id="btnSaveEntrega">Criar Entrega</button>
+            <button type="submit" class="btn-submit" id="btnSaveEntrega">Criar entrega</button>
         </div>
-    </form>`);
+    </form>`, { largura: 'g' });
 
-        // Ao selecionar cliente, preenche nome automaticamente
-        setTimeout(() => {
-            const sel = document.getElementById('entregaClienteId');
-            if (sel) {
-                sel.addEventListener('change', () => {
-                    const selected = (clientes || []).find(c => c.id === sel.value);
-                    if (selected) document.getElementById('entregaCliente').value = selected.nome_completo || selected.email;
-                });
-            }
-            // Drag & drop
-            const capaDz = document.getElementById('capaDropzone');
-            if (capaDz) {
-                capaDz.addEventListener('dragover', (e) => { e.preventDefault(); capaDz.classList.add('dragover'); });
-                capaDz.addEventListener('dragleave', () => capaDz.classList.remove('dragover'));
-                capaDz.addEventListener('drop', (e) => { e.preventDefault(); capaDz.classList.remove('dragover'); handleCapaFile(e.dataTransfer.files); });
-            }
-            const fotosDz = document.getElementById('fotosDropzone');
-            if (fotosDz) {
-                fotosDz.addEventListener('dragover', (e) => { e.preventDefault(); fotosDz.classList.add('dragover'); });
-                fotosDz.addEventListener('dragleave', () => fotosDz.classList.remove('dragover'));
-                fotosDz.addEventListener('drop', (e) => { e.preventDefault(); fotosDz.classList.remove('dragover'); handleEntregaFotos(e.dataTransfer.files); });
-            }
-        }, 100);
+    document.getElementById('entregaClienteId').addEventListener('change', (e) => {
+        const c = (clientes || []).find(x => x.id === e.target.value);
+        if (c) document.getElementById('entregaCliente').value = c.nome_completo || c.email;
     });
+    ligarDropzone('capaDropzone', handleCapaFile);
+    ligarDropzone('fotosDropzone', handleEntregaFotos);
 }
 
 function handleCapaFile(files) {
-    if (files.length === 0) return;
-    entregaCapaFile = files[0];
-    const url = URL.createObjectURL(files[0]);
+    const f = Array.from(files).find(x => x.type.startsWith('image/'));
+    if (!f) return;
+    entregaCapaFile = f;
     const preview = document.getElementById('capaPreview');
-    if (preview) preview.innerHTML = `<div class="preview-item" style="width:200px;aspect-ratio:16/9;margin-top:0.5rem;"><img src="${url}"></div>`;
+    preview.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src));
+    preview.innerHTML = `<div class="preview-item" style="width:200px;aspect-ratio:16/9;margin-top:0.5rem;"><img src="${URL.createObjectURL(f)}" alt=""></div>`;
 }
 
 function handleEntregaFotos(files) {
-    entregaFotosFiles = [...entregaFotosFiles, ...Array.from(files).filter(f => f.type.startsWith('image/'))];
+    entregaFotosFiles = juntarFotos(entregaFotosFiles, files);
     renderEntregaPreviews();
 }
 
 function renderEntregaPreviews() {
-    const grid = document.getElementById('entregaPreviewGrid');
-    if (!grid) return;
-    grid.innerHTML = entregaFotosFiles.map((file, i) => {
-        const url = URL.createObjectURL(file);
-        return `<div class="preview-item"><img src="${url}"><button class="remove-preview" onclick="removeEntregaFoto(${i})"><i class="fas fa-times"></i></button></div>`;
-    }).join('');
+    desenharPrevias('entregaPreviewGrid', entregaFotosFiles, 'removeEntregaFoto');
+    document.getElementById('entregaContagem').textContent = entregaFotosFiles.length ? `(${entregaFotosFiles.length})` : '';
 }
 
 function removeEntregaFoto(i) {
@@ -1003,71 +951,40 @@ function removeEntregaFoto(i) {
 async function saveEntrega(e) {
     e.preventDefault();
     const clienteNome = document.getElementById('entregaCliente').value.trim();
-    const codigo = document.getElementById('entregaCodigo').value.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-    const historia = document.getElementById('entregaHistoria').value.trim();
+    const base = document.getElementById('entregaCodigo').value.trim().toLowerCase().normalize('NFD').replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+    if (!clienteNome || !base) { showToast('Preencha o nome e o início do link.', 'error'); return; }
+    if (!entregaCapaFile) { showToast('Selecione uma foto de capa.', 'error'); return; }
+    if (!entregaFotosFiles.length) { showToast('Selecione as fotos do álbum.', 'error'); return; }
 
-    if (!clienteNome || !codigo) { showToast('Preencha nome e codigo', 'error'); return; }
-    if (!entregaCapaFile) { showToast('Selecione uma foto de capa', 'error'); return; }
-    if (entregaFotosFiles.length === 0) { showToast('Selecione as fotos do album', 'error'); return; }
-
-    const btn = document.getElementById('btnSaveEntrega');
-    btn.textContent = 'Enviando capa...';
+    const btn = document.getElementById('btnSaveEntrega'), tela = document.getElementById('entregaAndamento');
+    const memoria = memoriaEnvio('entrega-' + base);
     btn.disabled = true;
-
+    modal.travado = 'As fotos ainda estão sendo enviadas. Interromper? O que já subiu fica guardado para você continuar depois.';
     try {
-        // 1. Upload capa
-        const capaId = await uploadToCloudinary(entregaCapaFile, 'entrega_' + codigo);
-        if (!capaId) throw new Error('Falha no upload da capa');
+        const { ids, falhas } = await enviarLote([entregaCapaFile, ...entregaFotosFiles], 'entrega_' + base, memoria, (f, t, p) => { if (tela.isConnected) tela.innerHTML = loteHTML(f, t, p); });
+        if (!tela.isConnected) return;
+        if (falhas.length) { tela.innerHTML = falhasHTML(falhas); btn.textContent = 'Enviar as que faltam'; return; }
 
-        // 2. Upload fotos
-        const fotosIds = [];
-        for (let i = 0; i < entregaFotosFiles.length; i++) {
-            btn.textContent = `Enviando foto ${i+1}/${entregaFotosFiles.length}...`;
-            const id = await uploadToCloudinary(entregaFotosFiles[i], 'entrega_' + codigo);
-            if (id) fotosIds.push(id);
-        }
-
-        btn.textContent = 'Salvando...';
-
-        // 3. Salvar no Supabase
-        const clienteId = document.getElementById('entregaClienteId') ? document.getElementById('entregaClienteId').value : null;
-        const { error } = await supabase.from('entregas').insert([{
+        const codigo = `${base}-${gerarCodigo(8)}`;
+        exigir(await supabase.from('entregas').insert([{
             cliente_nome: clienteNome,
-            cliente_id: clienteId || null,
-            codigo: codigo,
-            historia: historia,
-            capa_url: capaId,
-            fotos: fotosIds
-        }]);
-
-        if (error) throw error;
-
-        showToast(`Entrega criada com ${fotosIds.length} fotos!`);
-        closeModal();
+            cliente_id: document.getElementById('entregaClienteId').value || null,
+            codigo,
+            historia: document.getElementById('entregaHistoria').value.trim(),
+            capa_url: ids[0],
+            fotos: ids.slice(1)
+        }]));
+        memoria.limpar();
+        closeModal(true);
         loadEntregas();
-
+        copyToClipboard(`${window.location.origin}/entrega/?id=${codigo}`, `Entrega criada com ${ids.length - 1} fotos. Link copiado!`);
     } catch (err) {
-        showToast('Erro: ' + err.message, 'error');
-        btn.textContent = 'Criar Entrega';
+        showToast(erroAmigavel(err), 'error');
+    } finally {
+        modal.travado = '';
         btn.disabled = false;
     }
 }
-
-async function uploadToCloudinary(file, tag) {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('upload_preset', UPLOAD_PRESET);
-    formData.append('tags', tag);
-    try {
-        const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, { method: 'POST', body: formData });
-        const data = await res.json();
-        return data.public_id || null;
-    } catch (err) {
-        console.error('Upload error:', err);
-        return null;
-    }
-}
-
 
 // ========================================
 // BACKGROUNDS (Wallpapers)
@@ -1097,14 +1014,14 @@ async function loadBackgrounds() {
             rankingList.innerHTML = ranked.map((bg, i) => {
                 const pct = maxDl > 0 ? (bg.downloads / maxDl) * 100 : 0;
                 return `<div style="display:flex;align-items:center;gap:1rem;margin-bottom:0.75rem;">
-                    <span style="font-size:0.75rem;color:var(--gold);font-weight:700;min-width:20px;">#${i+1}</span>
+                    <span style="font-size:0.75rem;color:var(--ambar);font-weight:700;min-width:20px;">#${i+1}</span>
                     <div style="flex:1;">
                         <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;">
-                            <span style="font-size:0.82rem;color:var(--white);">${bg.titulo || 'Sem titulo'}</span>
-                            <span style="font-size:0.78rem;color:var(--gold);font-weight:600;">${bg.downloads} downloads</span>
+                            <span style="font-size:0.82rem;color:var(--preto);">${esc(bg.titulo || 'Sem titulo')}</span>
+                            <span style="font-size:0.78rem;color:var(--ambar);font-weight:600;">${bg.downloads} downloads</span>
                         </div>
-                        <div style="width:100%;height:4px;background:var(--border-subtle);border-radius:2px;overflow:hidden;">
-                            <div style="height:100%;width:${pct}%;background:var(--gold);border-radius:2px;"></div>
+                        <div style="width:100%;height:4px;background:var(--linha);border-radius:2px;overflow:hidden;">
+                            <div style="height:100%;width:${pct}%;background:var(--amarelo);border-radius:2px;"></div>
                         </div>
                     </div>
                 </div>`;
@@ -1129,75 +1046,78 @@ async function loadBackgrounds() {
                 const thumb = `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/w_200,h_350,c_fill,q_70/${bg.imagem_url}.jpg`;
                 return `<div class="galeria-row" style="align-items:center;">
                     <div style="display:flex;align-items:center;gap:1rem;">
-                        <img src="${thumb}" style="width:45px;height:80px;object-fit:cover;border-radius:6px;border:1px solid var(--border-subtle);">
+                        <img src="${thumb}" style="width:45px;height:80px;object-fit:cover;border-radius:6px;border:1px solid var(--linha);">
                         <div class="galeria-row-info">
-                            <strong>${bg.titulo || 'Sem titulo'}</strong>
+                            <strong>${esc(bg.titulo || 'Sem titulo')}</strong>
                             <span>${bg.downloads || 0} downloads · ${bg.ativo ? 'Ativo' : 'Inativo'} · ${formatDate(bg.created_at)}</span>
                         </div>
                     </div>
                     <div class="galeria-row-actions">
-                        <button class="tbl-btn" onclick="openBgInsights('${bg.id}', '${(bg.titulo||'Sem titulo').replace(/'/g,"\\'")}')" title="Insights"><i class="fas fa-chart-pie"></i></button>
+                        <button class="tbl-btn" onclick="openBgInsights('${bg.id}')" title="Insights"><i class="fas fa-chart-pie"></i></button>
                         <button class="tbl-btn ${bg.ativo ? '' : 'danger'}" onclick="toggleBackground('${bg.id}', ${bg.ativo})" title="${bg.ativo ? 'Desativar' : 'Ativar'}">
                             <i class="fas fa-${bg.ativo ? 'eye' : 'eye-slash'}"></i>
                         </button>
-                        <button class="tbl-btn danger" onclick="deleteBackground('${bg.id}')"><i class="fas fa-trash"></i></button>
+                        <button class="tbl-btn danger" onclick="deleteBackground('${bg.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
                     </div>
                 </div>`;
             }).join('');
             return `<div style="margin-bottom:2rem;">
-                <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--gold);margin-bottom:0.75rem;font-weight:500;display:flex;align-items:center;gap:0.5rem;"><i class="fas fa-folder" style="font-size:0.65rem;"></i> ${pasta} <span style="color:var(--white-dim);font-weight:400;">(${bgs.length})</span></p>
+                <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--ambar);margin-bottom:0.75rem;font-weight:500;display:flex;align-items:center;gap:0.5rem;"><i class="fas fa-folder" style="font-size:0.65rem;"></i> ${esc(pasta)} <span style="color:var(--texto-2);font-weight:400;">(${bgs.length})</span></p>
                 ${items}
             </div>`;
         }).join('');
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('backgroundsGrid', e, 'loadBackgrounds()'); }
 }
 
-async function openBgInsights(bgId, titulo) {
+async function openBgInsights(bgId) {
     // Buscar downloads desse background
     const { data: leads } = await supabase.from('cadastros_leads').select('*').eq('background_id', bgId).order('created_at', { ascending: false });
-    const { data: bg } = await supabase.from('backgrounds').select('downloads, created_at').eq('id', bgId).single();
+    const { data: bg } = await supabase.from('backgrounds').select('titulo, downloads, created_at').eq('id', bgId).single();
 
     const totalDl = bg ? bg.downloads || 0 : 0;
     const diasAtivo = bg ? Math.max(1, Math.floor((Date.now() - new Date(bg.created_at).getTime()) / 86400000)) : 1;
     const mediadia = (totalDl / diasAtivo).toFixed(1);
 
-    let leadsHTML = '<p style="color:rgba(255,255,255,0.3);font-size:0.82rem;text-align:center;padding:1rem;">Nenhum download registrado ainda.</p>';
+    let leadsHTML = '<p style="color:var(--texto-2);font-size:0.82rem;text-align:center;padding:1rem;">Nenhum download registrado ainda.</p>';
     if (leads && leads.length > 0) {
         leadsHTML = `<div style="max-height:250px;overflow-y:auto;">` + leads.map(l => `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:0.6rem 0;border-bottom:1px solid var(--border-subtle);">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:0.6rem 0;border-bottom:1px solid var(--linha);">
                 <div>
-                    <span style="font-size:0.85rem;color:var(--white);">${esc(l.nome)}</span>
-                    <span style="font-size:0.75rem;color:var(--white-dim);display:block;">${esc(l.email)} · ${esc(l.telefone)}</span>
+                    <span style="font-size:0.85rem;color:var(--preto);">${esc(l.nome)}</span>
+                    <span style="font-size:0.75rem;color:var(--texto-2);display:block;">${esc(l.email)} · ${esc(l.telefone)}</span>
                 </div>
-                <span style="font-size:0.72rem;color:var(--white-dim);">${formatDate(l.created_at)}</span>
+                <span style="font-size:0.72rem;color:var(--texto-2);">${formatDate(l.created_at)}</span>
             </div>
         `).join('') + `</div>`;
     }
 
-    openModal(`Insights: ${titulo}`, `
+    openModal(`Insights: ${bg?.titulo || 'Sem título'}`, `
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem;margin-bottom:2rem;">
-            <div style="text-align:center;padding:1rem;background:var(--black-soft);border-radius:8px;">
-                <span style="font-size:1.5rem;font-weight:700;color:var(--gold);display:block;">${totalDl}</span>
-                <span style="font-size:0.68rem;color:var(--white-dim);text-transform:uppercase;letter-spacing:1px;">Downloads</span>
+            <div style="text-align:center;padding:1rem;background:var(--fundo);border-radius:8px;">
+                <span style="font-size:1.5rem;font-weight:700;color:var(--ambar);display:block;">${totalDl}</span>
+                <span style="font-size:0.68rem;color:var(--texto-2);text-transform:uppercase;letter-spacing:1px;">Downloads</span>
             </div>
-            <div style="text-align:center;padding:1rem;background:var(--black-soft);border-radius:8px;">
+            <div style="text-align:center;padding:1rem;background:var(--fundo);border-radius:8px;">
                 <span style="font-size:1.5rem;font-weight:700;color:var(--green);display:block;">${leads ? leads.length : 0}</span>
-                <span style="font-size:0.68rem;color:var(--white-dim);text-transform:uppercase;letter-spacing:1px;">Cadastros</span>
+                <span style="font-size:0.68rem;color:var(--texto-2);text-transform:uppercase;letter-spacing:1px;">Cadastros</span>
             </div>
-            <div style="text-align:center;padding:1rem;background:var(--black-soft);border-radius:8px;">
+            <div style="text-align:center;padding:1rem;background:var(--fundo);border-radius:8px;">
                 <span style="font-size:1.5rem;font-weight:700;color:var(--blue);display:block;">${mediadia}</span>
-                <span style="font-size:0.68rem;color:var(--white-dim);text-transform:uppercase;letter-spacing:1px;">Downloads/dia</span>
+                <span style="font-size:0.68rem;color:var(--texto-2);text-transform:uppercase;letter-spacing:1px;">Downloads/dia</span>
             </div>
         </div>
-        <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--white-dim);margin-bottom:0.75rem;font-weight:500;">Quem baixou</p>
+        <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--texto-2);margin-bottom:0.75rem;font-weight:500;">Quem baixou</p>
         ${leadsHTML}
     `);
 }
 
+let bgSelectedFile = null;
+
 function openAddBackgroundModal() {
+    bgSelectedFile = null;
     openModal('Novo Background', `<form class="modal-form" onsubmit="saveBackground(event)">
         <div class="form-group"><label>Titulo (opcional)</label><input type="text" id="bgTitulo" placeholder="Ex: Paisagem Noturna"></div>
-        <div class="form-group"><label>Pasta / Categoria</label><input type="text" id="bgPasta" placeholder="Ex: Natureza, Cidade, Abstrato..." value="Geral"><small style="color:rgba(255,255,255,0.3);font-size:0.72rem;margin-top:0.3rem;display:block;">Organize por tema. Se a pasta nao existir, sera criada automaticamente.</small></div>
+        <div class="form-group"><label>Pasta / Categoria</label><input type="text" id="bgPasta" placeholder="Ex: Natureza, Cidade, Abstrato..." value="Geral"><small style="color:var(--texto-2);font-size:0.72rem;margin-top:0.3rem;display:block;">Organize por tema. Se a pasta nao existir, sera criada automaticamente.</small></div>
         <div class="form-group">
             <label>Imagem do Wallpaper</label>
             <div class="dropzone" id="bgDropzone" onclick="document.getElementById('bgFileInput').click()">
@@ -1211,17 +1131,8 @@ function openAddBackgroundModal() {
         <div class="form-actions"><button type="button" class="btn-cancel" onclick="closeModal()">Cancelar</button><button type="submit" class="btn-submit" id="btnSaveBg">Enviar</button></div>
     </form>`);
 
-    setTimeout(() => {
-        const dz = document.getElementById('bgDropzone');
-        if (dz) {
-            dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
-            dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
-            dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('dragover'); document.getElementById('bgFileInput').files = e.dataTransfer.files; previewBgFile(e.dataTransfer.files); });
-        }
-    }, 100);
+    ligarDropzone('bgDropzone', previewBgFile);
 }
-
-let bgSelectedFile = null;
 
 function previewBgFile(files) {
     if (!files || files.length === 0) return;
@@ -1241,8 +1152,7 @@ async function saveBackground(e) {
     btn.disabled = true;
 
     try {
-        const publicId = await uploadToCloudinary(bgSelectedFile, 'backgrounds');
-        if (!publicId) throw new Error('Falha no upload');
+        const publicId = await uploadToCloudinary(bgSelectedFile, 'backgrounds', p => { btn.textContent = `Enviando ${Math.round(p * 100)}%`; });
 
         const { error } = await supabase.from('backgrounds').insert([{
             titulo: titulo || null,
@@ -1254,24 +1164,24 @@ async function saveBackground(e) {
 
         showToast('Background adicionado!');
         bgSelectedFile = null;
-        closeModal();
+        closeModal(true);
         loadBackgrounds();
     } catch (err) {
-        showToast('Erro: ' + err.message, 'error');
+        showToast(erroAmigavel(err), 'error');
         btn.textContent = 'Enviar';
         btn.disabled = false;
     }
 }
 
 async function toggleBackground(id, currentState) {
-    await supabase.from('backgrounds').update({ ativo: !currentState }).eq('id', id);
+    if (await falhou(supabase.from('backgrounds').update({ ativo: !currentState }).eq('id', id))) return;
     showToast(currentState ? 'Background desativado' : 'Background ativado');
     loadBackgrounds();
 }
 
 async function deleteBackground(id) {
-    if (!confirm('Excluir este background?')) return;
-    await supabase.from('backgrounds').delete().eq('id', id);
+    if (!await confirmar('Excluir este background?', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('backgrounds').delete().eq('id', id))) return;
     showToast('Background excluido!');
     loadBackgrounds();
 }
@@ -1301,15 +1211,15 @@ async function loadCadastros() {
             <td>${esc(l.background_titulo || '-')}</td>
             <td>${formatDate(l.created_at)}</td>
             <td>
-                <button class="tbl-btn danger" onclick="deleteLead('${l.id}')"><i class="fas fa-trash"></i></button>
+                <button class="tbl-btn danger" onclick="deleteLead('${l.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
             </td>
         </tr>`).join('');
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('cadastrosTableBody', e, 'loadCadastros()'); }
 }
 
 async function deleteLead(id) {
-    if (!confirm('Excluir este cadastro?')) return;
-    await supabase.from('cadastros_leads').delete().eq('id', id);
+    if (!await confirmar('Excluir este cadastro?', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('cadastros_leads').delete().eq('id', id))) return;
     showToast('Cadastro excluido!');
     loadCadastros();
 }
@@ -1323,11 +1233,11 @@ let bulkBgFiles = [];
 function openBulkBackgroundModal() {
     bulkBgFiles = [];
     openModal('Upload em Massa', `<form class="modal-form" onsubmit="saveBulkBackgrounds(event)">
-        <p style="font-size:0.85rem;color:rgba(255,255,255,0.5);margin-bottom:1.5rem;">Selecione varias imagens de uma vez. Cada uma sera cadastrada como um background individual.</p>
+        <p style="font-size:0.85rem;color:var(--texto-2);margin-bottom:1.5rem;">Selecione varias imagens de uma vez. Cada uma sera cadastrada como um background individual.</p>
         <div class="form-group">
             <label>Prefixo do titulo (opcional)</label>
             <input type="text" id="bulkBgPrefixo" placeholder="Ex: Paisagem, Abstrato...">
-            <small style="color:rgba(255,255,255,0.3);font-size:0.72rem;margin-top:0.3rem;display:block;">Se preenchido, os titulos serao: "Paisagem 1", "Paisagem 2", etc.</small>
+            <small style="color:var(--texto-2);font-size:0.72rem;margin-top:0.3rem;display:block;">Se preenchido, os titulos serao: "Paisagem 1", "Paisagem 2", etc.</small>
         </div>
         <div class="form-group">
             <label>Pasta / Categoria</label>
@@ -1338,82 +1248,60 @@ function openBulkBackgroundModal() {
             <div class="dropzone" id="bulkBgDropzone" onclick="document.getElementById('bulkBgInput').click()">
                 <i class="fas fa-images"></i>
                 <p>Arraste ou clique para selecionar varias imagens</p>
-                <small>JPG, PNG, WebP — selecione quantas quiser</small>
+                <small>JPG, PNG, WebP. Selecione quantas quiser.</small>
             </div>
             <input type="file" id="bulkBgInput" style="display:none" multiple accept="image/*" onchange="handleBulkBgFiles(this.files)">
-            <div id="bulkBgInfo" style="margin-top:0.75rem;font-size:0.85rem;color:var(--gold);display:none;"></div>
+            <div id="bulkBgInfo" style="margin-top:0.75rem;font-size:0.85rem;color:var(--ambar);display:none;"></div>
             <div class="preview-grid" id="bulkBgPreview"></div>
         </div>
+        <div id="bulkBgAndamento"></div>
         <div class="form-actions">
             <button type="button" class="btn-cancel" onclick="closeModal()">Cancelar</button>
             <button type="submit" class="btn-submit" id="btnBulkBg">Enviar Todos</button>
         </div>
     </form>`);
 
-    setTimeout(() => {
-        const dz = document.getElementById('bulkBgDropzone');
-        if (dz) {
-            dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
-            dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
-            dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('dragover'); handleBulkBgFiles(e.dataTransfer.files); });
-        }
-    }, 100);
+    ligarDropzone('bulkBgDropzone', handleBulkBgFiles);
 }
 
 function handleBulkBgFiles(files) {
-    bulkBgFiles = [...bulkBgFiles, ...Array.from(files).filter(f => f.type.startsWith('image/'))];
-    const info = document.getElementById('bulkBgInfo');
-    if (info) { info.style.display = 'block'; info.textContent = bulkBgFiles.length + ' imagem(ns) selecionada(s)'; }
-    const grid = document.getElementById('bulkBgPreview');
-    if (grid) {
-        grid.innerHTML = bulkBgFiles.map((f, i) => {
-            const url = URL.createObjectURL(f);
-            return `<div class="preview-item" style="aspect-ratio:9/16;"><img src="${url}"><button class="remove-preview" onclick="removeBulkBg(${i})"><i class="fas fa-times"></i></button></div>`;
-        }).join('');
-    }
+    bulkBgFiles = juntarFotos(bulkBgFiles, files);
+    renderBulkBg();
 }
 
 function removeBulkBg(i) {
     bulkBgFiles.splice(i, 1);
-    handleBulkBgFiles([]);
-    // Re-render (files already updated)
+    renderBulkBg();
+}
+
+function renderBulkBg() {
     const info = document.getElementById('bulkBgInfo');
-    if (info) { info.textContent = bulkBgFiles.length + ' imagem(ns) selecionada(s)'; if (bulkBgFiles.length === 0) info.style.display = 'none'; }
-    const grid = document.getElementById('bulkBgPreview');
-    if (grid) {
-        grid.innerHTML = bulkBgFiles.map((f, i) => {
-            const url = URL.createObjectURL(f);
-            return `<div class="preview-item" style="aspect-ratio:9/16;"><img src="${url}"><button class="remove-preview" onclick="removeBulkBg(${i})"><i class="fas fa-times"></i></button></div>`;
-        }).join('');
-    }
+    info.style.display = bulkBgFiles.length ? 'block' : 'none';
+    info.textContent = `${bulkBgFiles.length} imagem(ns) selecionada(s)`;
+    desenharPrevias('bulkBgPreview', bulkBgFiles, 'removeBulkBg', 'aspect-ratio:9/16;');
 }
 
 async function saveBulkBackgrounds(e) {
     e.preventDefault();
-    if (bulkBgFiles.length === 0) { showToast('Selecione pelo menos uma imagem', 'error'); return; }
-
+    if (!bulkBgFiles.length) { showToast('Selecione pelo menos uma imagem.', 'error'); return; }
     const prefixo = document.getElementById('bulkBgPrefixo').value.trim();
     const pasta = document.getElementById('bulkBgPasta').value.trim() || 'Geral';
-    const btn = document.getElementById('btnBulkBg');
+    const btn = document.getElementById('btnBulkBg'), tela = document.getElementById('bulkBgAndamento');
+    const memoria = memoriaEnvio('backgrounds');
     btn.disabled = true;
-
-    let successCount = 0;
-    for (let i = 0; i < bulkBgFiles.length; i++) {
-        btn.textContent = `Enviando ${i + 1}/${bulkBgFiles.length}...`;
-        try {
-            const publicId = await uploadToCloudinary(bulkBgFiles[i], 'backgrounds');
-            if (!publicId) continue;
-
-            const titulo = prefixo ? `${prefixo} ${i + 1}` : null;
-            await supabase.from('backgrounds').insert([{ titulo, imagem_url: publicId, pasta: pasta, ativo: true }]);
-            successCount++;
-        } catch (err) { console.error('Erro no upload ' + (i+1), err); }
-    }
-
-    showToast(`${successCount} background(s) adicionado(s)!`);
-    bulkBgFiles = [];
-    closeModal();
-    loadBackgrounds();
+    modal.travado = 'As imagens ainda estão sendo enviadas. Interromper?';
+    try {
+        const { ids, falhas } = await enviarLote(bulkBgFiles, 'backgrounds', memoria, (f, t, p) => { if (tela.isConnected) tela.innerHTML = loteHTML(f, t, p); });
+        if (!tela.isConnected) return;
+        if (falhas.length) { tela.innerHTML = falhasHTML(falhas); btn.textContent = 'Enviar as que faltam'; return; }
+        exigir(await supabase.from('backgrounds').insert(ids.map((id, i) => ({ titulo: prefixo ? `${prefixo} ${i + 1}` : null, imagem_url: id, pasta, ativo: true }))));
+        memoria.limpar();
+        showToast(`${ids.length} background(s) adicionado(s)!`);
+        bulkBgFiles = [];
+        closeModal(true);
+        loadBackgrounds();
+    } catch (err) { showToast(erroAmigavel(err), 'error'); }
+    finally { modal.travado = ''; btn.disabled = false; }
 }
 
 
@@ -1434,17 +1322,17 @@ async function loadBriefings() {
             const link = `${window.location.origin}/briefing/?id=${b.codigo}`;
             return `<div class="galeria-row">
                 <div class="galeria-row-info">
-                    <strong>${b.titulo}</strong>
-                    <span>${b.cliente_nome ? 'Cliente: ' + b.cliente_nome + ' · ' : ''}${numPerguntas} pergunta${numPerguntas!==1?'s':''} · ${b.ativo ? 'Ativo' : 'Inativo'} · ${formatDate(b.created_at)}</span>
+                    <strong>${esc(b.titulo)}</strong>
+                    <span>${b.cliente_nome ? 'Cliente: ' + esc(b.cliente_nome) + ' · ' : ''}${numPerguntas} pergunta${numPerguntas!==1?'s':''} · ${b.ativo ? 'Ativo' : 'Inativo'} · ${formatDate(b.created_at)}</span>
                 </div>
                 <div class="galeria-row-actions">
                     <button class="tbl-btn" onclick="copyToClipboard('${link}')" title="Copiar link"><i class="fas fa-link"></i></button>
-                    <button class="tbl-btn" onclick="viewBriefingRespostas('${b.id}', '${b.titulo.replace(/'/g,"\\'")}')" title="Ver respostas"><i class="fas fa-eye"></i></button>
-                    <button class="tbl-btn danger" onclick="deleteBriefing('${b.id}')"><i class="fas fa-trash"></i></button>
+                    <button class="tbl-btn" onclick="viewBriefingRespostas('${b.id}')" title="Ver respostas"><i class="fas fa-eye"></i></button>
+                    <button class="tbl-btn danger" onclick="deleteBriefing('${b.id}')" aria-label="Excluir" title="Excluir"><i class="fas fa-trash"></i></button>
                 </div>
             </div>`;
         }).join('');
-    } catch (e) { console.error(e); }
+    } catch (e) { falhaAoCarregar('briefingsGrid', e, 'loadBriefings()'); }
 }
 
 function openCreateBriefingModal() {
@@ -1454,10 +1342,10 @@ function openCreateBriefingModal() {
         <div class="form-group"><label>Nome do Cliente (opcional)</label><input type="text" id="briefCliente" placeholder="Ex: Maria Silva"></div>
         <div class="form-group"><label>Descricao (opcional)</label><textarea id="briefDescricao" rows="2" placeholder="Instrucoes para o cliente..."></textarea></div>
 
-        <div style="margin:2rem 0 1rem;border-top:1px solid var(--border-subtle);padding-top:1.5rem;">
-            <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--gold);margin-bottom:1rem;font-weight:500;">Perguntas</p>
+        <div style="margin:2rem 0 1rem;border-top:1px solid var(--linha);padding-top:1.5rem;">
+            <p style="font-size:0.72rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--ambar);margin-bottom:1rem;font-weight:500;">Perguntas</p>
             <div id="perguntasContainer"></div>
-            <button type="button" onclick="addPergunta()" style="width:100%;padding:0.75rem;background:transparent;border:1px dashed var(--border);color:var(--gold);font-family:var(--font-body);font-size:0.82rem;cursor:pointer;margin-top:0.75rem;transition:all 0.3s;">
+            <button type="button" onclick="addPergunta()" style="width:100%;padding:0.75rem;background:transparent;border:1px dashed var(--border);color:var(--ambar);font-family:var(--font-body);font-size:0.82rem;cursor:pointer;margin-top:0.75rem;transition:all 0.3s;">
                 <i class="fas fa-plus"></i> Adicionar Pergunta
             </button>
         </div>
@@ -1483,12 +1371,12 @@ function renderPerguntas() {
     const container = document.getElementById('perguntasContainer');
     if (!container) return;
     container.innerHTML = briefingPerguntas.map((p, idx) => `
-        <div style="background:var(--black-soft);border:1px solid var(--border-subtle);border-radius:8px;padding:1rem;margin-bottom:0.75rem;">
+        <div style="background:var(--fundo);border:1px solid var(--linha);border-radius:8px;padding:1rem;margin-bottom:0.75rem;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
-                <span style="font-size:0.72rem;color:var(--white-dim);font-weight:500;">Pergunta ${idx+1}</span>
+                <span style="font-size:0.72rem;color:var(--texto-2);font-weight:500;">Pergunta ${idx+1}</span>
                 <button type="button" onclick="removePergunta(${idx})" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:0.85rem;"><i class="fas fa-trash"></i></button>
             </div>
-            <input type="text" value="${p.texto}" onchange="briefingPerguntas[${idx}].texto=this.value" placeholder="Digite a pergunta..." style="width:100%;background:transparent;border:none;border-bottom:1px solid var(--border-subtle);padding:0.5rem 0;font-size:0.9rem;color:var(--white);font-family:var(--font-body);outline:none;margin-bottom:0.75rem;">
+            <input type="text" value="${esc(p.texto)}" onchange="briefingPerguntas[${idx}].texto=this.value" placeholder="Digite a pergunta..." style="width:100%;background:transparent;border:none;border-bottom:1px solid var(--linha);padding:0.5rem 0;font-size:0.9rem;color:var(--preto);font-family:var(--font-body);outline:none;margin-bottom:0.75rem;">
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
                 <button type="button" onclick="setTipoPergunta(${idx},'curta')" class="${p.tipo==='curta'?'tipo-btn-active':'tipo-btn'}">Resposta Curta</button>
                 <button type="button" onclick="setTipoPergunta(${idx},'longa')" class="${p.tipo==='longa'?'tipo-btn-active':'tipo-btn'}">Resposta Longa</button>
@@ -1496,8 +1384,8 @@ function renderPerguntas() {
             </div>
             ${p.tipo === 'multipla' ? `
                 <div style="margin-top:0.75rem;">
-                    <p style="font-size:0.68rem;color:var(--white-dim);margin-bottom:0.5rem;">Opcoes (uma por linha):</p>
-                    <textarea onchange="briefingPerguntas[${idx}].opcoes=this.value.split('\\n').filter(o=>o.trim())" rows="3" placeholder="Opcao 1\nOpcao 2\nOpcao 3" style="width:100%;background:transparent;border:1px solid var(--border-subtle);border-radius:6px;padding:0.5rem;font-size:0.85rem;color:var(--white);font-family:var(--font-body);outline:none;resize:vertical;">${(p.opcoes||[]).join('\n')}</textarea>
+                    <p style="font-size:0.68rem;color:var(--texto-2);margin-bottom:0.5rem;">Opcoes (uma por linha):</p>
+                    <textarea onchange="briefingPerguntas[${idx}].opcoes=this.value.split('\\n').filter(o=>o.trim())" rows="3" placeholder="Opcao 1\nOpcao 2\nOpcao 3" style="width:100%;background:transparent;border:1px solid var(--linha);border-radius:6px;padding:0.5rem;font-size:0.85rem;color:var(--preto);font-family:var(--font-body);outline:none;resize:vertical;">${esc((p.opcoes||[]).join('\n'))}</textarea>
                 </div>
             ` : ''}
         </div>
@@ -1517,7 +1405,7 @@ async function saveBriefing(e) {
     const descricao = document.getElementById('briefDescricao').value.trim();
 
     if (!titulo) { showToast('Preencha o titulo', 'error'); return; }
-    if (briefingPerguntas.length === 0 || !briefingPerguntas[0].texto) { showToast('Adicione pelo menos uma pergunta', 'error'); return; }
+    if (!briefingPerguntas.some(p => p.texto.trim())) { showToast('Adicione pelo menos uma pergunta', 'error'); return; }
 
     // Filtrar perguntas vazias
     const perguntas = briefingPerguntas.filter(p => p.texto.trim());
@@ -1541,7 +1429,7 @@ async function saveBriefing(e) {
 
         const link = `${window.location.origin}/briefing/?id=${codigo}`;
         showToast('Briefing criado!');
-        closeModal();
+        closeModal(true);
 
         // Mostrar link
         setTimeout(() => {
@@ -1550,8 +1438,8 @@ async function saveBriefing(e) {
                     <i class="fas fa-check-circle" style="font-size:2.5rem;color:var(--green);margin-bottom:1rem;display:block;"></i>
                     <p style="font-size:0.9rem;margin-bottom:1.5rem;">Envie este link para o cliente preencher:</p>
                     <div style="display:flex;gap:0.5rem;align-items:center;">
-                        <input type="text" value="${link}" readonly style="flex:1;background:var(--black-soft);border:1px solid var(--border-subtle);border-radius:6px;padding:0.7rem;color:var(--gold);font-size:0.82rem;font-family:monospace;">
-                        <button onclick="copyToClipboard('${link}');this.textContent='Copiado!'" style="background:var(--gold);color:var(--black);border:none;padding:0.7rem 1rem;font-size:0.72rem;font-weight:700;cursor:pointer;white-space:nowrap;">Copiar</button>
+                        <input type="text" value="${link}" readonly style="flex:1;background:var(--fundo);border:1px solid var(--linha);border-radius:6px;padding:0.7rem;color:var(--ambar);font-size:0.82rem;font-family:monospace;">
+                        <button onclick="copyToClipboard('${link}');this.textContent='Copiado!'" style="background:var(--amarelo);color:var(--preto);border:none;padding:0.7rem 1rem;font-size:0.72rem;font-weight:700;cursor:pointer;white-space:nowrap;">Copiar</button>
                     </div>
                 </div>
             `);
@@ -1559,19 +1447,20 @@ async function saveBriefing(e) {
 
         loadBriefings();
     } catch (err) {
-        showToast('Erro: ' + err.message, 'error');
+        showToast(erroAmigavel(err), 'error');
         btn.textContent = 'Criar Briefing';
         btn.disabled = false;
     }
 }
 
-async function viewBriefingRespostas(briefingId, titulo) {
-    const { data: respostas } = await supabase.from('briefing_respostas').select('*').eq('briefing_id', briefingId).order('created_at', { ascending: false });
-    const { data: briefing } = await supabase.from('briefings').select('perguntas').eq('id', briefingId).single();
+async function viewBriefingRespostas(briefingId) {
+    const { data: respostas, error } = await supabase.from('briefing_respostas').select('*').eq('briefing_id', briefingId).order('created_at', { ascending: false });
+    const { data: briefing } = await supabase.from('briefings').select('titulo, perguntas').eq('id', briefingId).single();
 
+    if (error) { showToast(erroAmigavel(error), 'error'); return; }
     let html = '';
     if (!respostas || respostas.length === 0) {
-        html = '<p style="text-align:center;color:rgba(255,255,255,0.3);padding:2rem;">Nenhuma resposta recebida ainda.</p>';
+        html = '<p style="text-align:center;color:var(--texto-2);padding:2rem;">Nenhuma resposta recebida ainda.</p>';
     } else {
         html = respostas.map((r, idx) => {
             const answers = r.respostas || [];
@@ -1579,27 +1468,27 @@ async function viewBriefingRespostas(briefingId, titulo) {
             const answersHTML = answers.map((a, i) => {
                 const pergunta = perguntas[i] ? perguntas[i].texto : `Pergunta ${i+1}`;
                 return `<div style="margin-bottom:0.75rem;">
-                    <span style="font-size:0.72rem;color:var(--gold);display:block;margin-bottom:0.2rem;">${esc(pergunta)}</span>
-                    <span style="font-size:0.88rem;color:var(--white);">${esc(a || '(vazio)')}</span>
+                    <span style="font-size:0.72rem;color:var(--ambar);display:block;margin-bottom:0.2rem;">${esc(pergunta)}</span>
+                    <span style="font-size:0.88rem;color:var(--preto);">${esc(a || '(vazio)')}</span>
                 </div>`;
             }).join('');
-            return `<div style="background:var(--black-soft);border:1px solid var(--border-subtle);border-radius:8px;padding:1.25rem;margin-bottom:1rem;">
+            return `<div style="background:var(--fundo);border:1px solid var(--linha);border-radius:8px;padding:1.25rem;margin-bottom:1rem;">
                 <div style="display:flex;justify-content:space-between;margin-bottom:1rem;">
                     <span style="font-size:0.82rem;font-weight:500;">${esc(r.respondido_por || 'Anonimo')}</span>
-                    <span style="font-size:0.72rem;color:var(--white-dim);">${formatDate(r.created_at)}</span>
+                    <span style="font-size:0.72rem;color:var(--texto-2);">${formatDate(r.created_at)}</span>
                 </div>
                 ${answersHTML}
             </div>`;
         }).join('');
     }
 
-    openModal(`Respostas: ${titulo} (${respostas ? respostas.length : 0})`, `<div style="max-height:60vh;overflow-y:auto;">${html}</div>`);
+    openModal(`Respostas: ${briefing?.titulo || ''} (${respostas ? respostas.length : 0})`, `<div style="max-height:60vh;overflow-y:auto;">${html}</div>`);
 }
 
 async function deleteBriefing(id) {
-    if (!confirm('Excluir este briefing e todas as respostas?')) return;
-    await supabase.from('briefing_respostas').delete().eq('briefing_id', id);
-    await supabase.from('briefings').delete().eq('id', id);
+    if (!await confirmar('Excluir este briefing e todas as respostas?', { ok: 'Excluir', perigo: true })) return;
+    if (await falhou(supabase.from('briefing_respostas').delete().eq('briefing_id', id))) return;
+    if (await falhou(supabase.from('briefings').delete().eq('id', id))) return;
     showToast('Briefing excluido!');
     loadBriefings();
 }
@@ -1619,8 +1508,8 @@ async function loadRoletaLeads() {
 
         const leads = data || [];
         const total = leads.length;
-        const cupons = leads.filter(l => l.desconto).length;
-        const passou = leads.filter(l => !l.desconto).length;
+        const cupons = leads.filter(l => l.cupom && l.cupom !== 'SEM-CUPOM').length;
+        const passou = total - cupons;
 
         // Stats
         document.getElementById('roletaStatTotal').textContent = total;
@@ -1641,19 +1530,19 @@ async function loadRoletaLeads() {
         if (Object.keys(breakdown).length > 0) {
             bdEl.style.display = 'block';
             const colors = {
-                '20%': '#4ade80',
-                '30%': '#60a5fa',
-                '50%': '#fbbf24',
-                '100%': '#C6A972',
-                'Passou a vez': 'rgba(255,255,255,0.3)'
+                '20%': 'var(--green)',
+                '30%': 'var(--blue)',
+                '50%': 'var(--ambar)',
+                '100%': 'var(--preto)',
+                'Passou a vez': 'var(--texto-2)'
             };
             bdList.innerHTML = Object.entries(breakdown)
                 .sort((a, b) => b[1] - a[1])
                 .map(([key, count]) => {
-                    const color = colors[key] || '#C6A972';
-                    return `<div style="background:var(--black-card);border:1px solid var(--border-subtle);border-radius:8px;padding:0.75rem 1.25rem;display:flex;align-items:center;gap:0.75rem;">
-                        <span style="font-size:1rem;font-weight:800;color:${color};">${key}</span>
-                        <span style="font-size:0.72rem;color:var(--white-dim);">${count} pessoa${count !== 1 ? 's' : ''}</span>
+                    const color = colors[key] || 'var(--preto)';
+                    return `<div style="background:var(--branco);border:1px solid var(--linha);border-radius:8px;padding:0.75rem 1.25rem;display:flex;align-items:center;gap:0.75rem;">
+                        <span style="font-size:1rem;font-weight:800;color:${color};">${esc(key)}</span>
+                        <span style="font-size:0.72rem;color:var(--texto-2);">${count} pessoa${count !== 1 ? 's' : ''}</span>
                     </div>`;
                 }).join('');
         }
@@ -1678,17 +1567,17 @@ async function loadRoletaLeads() {
                 <td>${esc(l.telefone)}</td>
                 <td>${esc(l.email)}</td>
                 <td>${esc(l.cidade)}</td>
-                <td>${l.desconto
+                <td>${l.desconto && l.cupom !== 'SEM-CUPOM'
                     ? `<span class="badge ${descColors[l.desconto] || 'badge-success'}">${esc(l.desconto)}</span>`
-                    : '<span style="color:rgba(255,255,255,0.3);font-size:0.78rem;">Passou</span>'
+                    : '<span style="color:var(--texto-2);font-size:0.78rem;">Passou</span>'
                 }</td>
-                <td style="font-family:monospace;font-size:0.82rem;color:var(--gold);">${esc(l.cupom || '-')}</td>
+                <td style="font-family:monospace;font-size:0.82rem;color:var(--ambar);">${esc(l.cupom || '-')}</td>
                 <td>${formatDate(l.criado_em)}</td>
                 <td>
-                    <a href="https://wa.me/55${l.telefone.replace(/\D/g,'')}" target="_blank" class="tbl-btn" title="WhatsApp">
+                    <a href="https://wa.me/55${String(l.telefone || '').replace(/\D/g,'')}" target="_blank" class="tbl-btn" title="WhatsApp">
                         <i class="fab fa-whatsapp" style="color:#25D366;"></i>
                     </a>
-                    <button class="tbl-btn danger" onclick="deleteRoletaLead('${l.id}')">
+                    <button class="tbl-btn danger" onclick="deleteRoletaLead('${l.id}')" aria-label="Excluir" title="Excluir">
                         <i class="fas fa-trash"></i>
                     </button>
                 </td>
@@ -1696,14 +1585,14 @@ async function loadRoletaLeads() {
         `).join('');
 
     } catch (e) {
-        console.error('Erro roleta leads:', e);
+        falhaAoCarregar('roletaTableBody', e, 'loadRoletaLeads()');
     }
 }
 
 async function deleteRoletaLead(id) {
-    if (!confirm('Remover este participante?')) return;
+    if (!await confirmar('Remover este participante?', { ok: 'Excluir', perigo: true })) return;
     const { error } = await supabase.from('roleta_leads').delete().eq('id', id);
-    if (error) { showToast('Erro ao remover', 'error'); return; }
+    if (error) { showToast(erroAmigavel(error), 'error'); return; }
     showToast('Removido!');
     loadRoletaLeads();
 }

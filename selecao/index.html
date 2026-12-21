@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src https://gzetvnqnqmjrkcfsjxyk.supabase.co; base-uri 'none'; form-action 'none'">
+    <title>Escolha suas fotos · João V. Cantuária</title>
+    <meta name="theme-color" content="#FFC900">
+    <link rel="icon" href="/favicon.png">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="selecao.css?v=3">
+</head>
+<body>
+    <noscript>Ative o JavaScript do navegador para ver as suas fotos.</noscript>
+
+    <!-- ENTRADA -->
+    <main class="entrada" id="entrada" hidden>
+        <div class="entrada-caixa">
+            <p class="marca">João V. Cantuária</p>
+            <h1 id="entTitulo">Carregando</h1>
+            <p class="entrada-msg" id="entMensagem"></p>
+            <form id="entForm" hidden>
+                <label for="entNome">Seu nome completo</label>
+                <input type="text" id="entNome" autocomplete="name" maxlength="120" required>
+                <label for="entFone">WhatsApp com DDD</label>
+                <input type="tel" id="entFone" autocomplete="tel-national" inputmode="tel" maxlength="20" placeholder="(38) 99999-9999" required>
+                <div id="entSenhaCampo" hidden><label for="entSenha">Senha do álbum</label>
+                    <input type="text" id="entSenha" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="30"></div>
+                <p class="erro" id="entErro" role="alert"></p>
+                <button type="submit" class="botao">Ver minhas fotos</button>
+                <p class="miudo">Suas escolhas são salvas sozinhas. Dá para parar e continuar depois.</p>
+            </form>
+            <a class="botao claro" id="entAjuda" href="https://wa.me/5538999209694" target="_blank" rel="noopener" hidden>Falar com o João</a>
+        </div>
+    </main>
+
+    <!-- GALERIA -->
+    <div id="galeria" hidden>
+        <header class="topo">
+            <div class="topo-linha">
+                <div class="topo-nome"><h1 id="galTitulo"></h1><span id="salvo" role="status"></span></div>
+                <button type="button" class="botao" id="btnFinalizar">Revisar e enviar</button>
+            </div>
+            <div class="medidor"><div class="medidor-texto"><b id="medTexto"></b><span id="medExtra"></span></div><div class="medidor-barra"><i id="medBarra"></i></div></div>
+            <nav class="filtros" id="filtros" aria-label="Filtrar fotos"></nav>
+        </header>
+        <p class="faixa" id="faixa" hidden></p>
+        <button type="button" class="duelo-convite" id="dueloConvite" hidden><span><b>Em dúvida entre algumas?</b><small>Compare duas a duas e decida em segundos.</small></span><i aria-hidden="true">→</i></button>
+        <main class="grade" id="grade"></main>
+        <p class="vazio" id="vazio" hidden></p>
+    </div>
+
+    <!-- FOTO GRANDE -->
+    <dialog class="visor" id="visor" aria-label="Foto ampliada">
+        <div class="visor-topo"><span id="visNumero"></span>
+            <label class="visor-auto"><input type="checkbox" id="visAuto" checked> Avançar ao escolher</label>
+            <button type="button" class="icone" id="visFechar" aria-label="Fechar">✕</button></div>
+        <div class="visor-palco" id="palco"><canvas id="visCanvas"></canvas><span class="visor-carga" id="visCarga"></span></div>
+        <button type="button" class="seta esq" id="visAntes" aria-label="Foto anterior">‹</button>
+        <button type="button" class="seta dir" id="visDepois" aria-label="Próxima foto">›</button>
+        <div class="visor-pe">
+            <button type="button" class="escolha nao" data-estado="nao"><i aria-hidden="true">✕</i>Não</button>
+            <button type="button" class="escolha talvez" data-estado="talvez"><i aria-hidden="true">?</i>Talvez</button>
+            <button type="button" class="escolha sim" data-estado="sim"><i aria-hidden="true">♥</i>Quero</button>
+            <button type="button" class="escolha coment" id="visComentar"><i aria-hidden="true">✎</i>Observação</button>
+        </div>
+        <form class="visor-coment" id="comentForm" hidden><label for="comentTexto">O que você gostaria nesta foto?</label>
+            <textarea id="comentTexto" rows="2" maxlength="500" placeholder="Ex.: clarear um pouco, cortar o fundo..."></textarea>
+            <button type="submit" class="botao">Salvar observação</button></form>
+    </dialog>
+
+    <!-- COMPARAR -->
+    <dialog class="duelo" id="duelo" aria-label="Comparar fotos">
+        <div class="duelo-topo"><h2>Qual você prefere?</h2><span id="dueloResta"></span><button type="button" class="icone" id="dueloFechar" aria-label="Fechar">✕</button></div>
+        <div class="duelo-par"><button type="button" id="dueloA" aria-label="Prefiro a primeira"><canvas></canvas><span></span></button><button type="button" id="dueloB" aria-label="Prefiro a segunda"><canvas></canvas><span></span></button></div>
+        <div class="duelo-pe"><button type="button" class="botao claro" id="dueloNenhuma">Nenhuma</button><button type="button" class="botao" id="dueloDuas">Quero as duas</button></div>
+    </dialog>
+
+    <!-- REVISAO -->
+    <dialog class="revisao" id="revisao" aria-labelledby="revTitulo">
+        <div class="revisao-topo"><h2 id="revTitulo"></h2><button type="button" class="icone" id="revFechar" aria-label="Fechar">✕</button></div>
+        <div class="revisao-corpo">
+            <div class="revisao-fotos" id="revFotos"></div>
+            <dl class="conta" id="revConta"></dl>
+            <label for="revMensagem">Recado para o João (opcional)</label>
+            <textarea id="revMensagem" rows="3" maxlength="1000"></textarea>
+            <p class="erro" id="revErro" role="alert"></p>
+        </div>
+        <div class="revisao-pe"><button type="button" class="botao claro" id="revVoltar">Continuar escolhendo</button><button type="button" class="botao" id="revEnviar">Enviar seleção</button></div>
+    </dialog>
+
+    <!-- PERGUNTA / FIM -->
+    <dialog class="fim" id="fim"><div class="fim-selo" aria-hidden="true">✓</div><h2>Seleção enviada!</h2><p id="fimTexto"></p><button type="button" class="botao" id="fimOk">Ver minhas escolhas</button></dialog>
+
+    <div class="aviso" id="aviso" role="status" hidden></div>
+    <div class="cortina" id="cortina" hidden><p>Fotos protegidas<small>Volte para esta janela para continuar escolhendo.</small></p></div>
+
+    <script src="selecao.js?v=2"></script>
+</body>
+</html>

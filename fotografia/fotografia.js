@@ -104,8 +104,10 @@ if (selecaoForm) {
 
         if (!codigo) return;
 
-        // Redirecionar para a galeria com o código
-        window.location.href = `galeria.html?codigo=${codigo}`;
+        // Álbuns novos têm código de 12 letras; os antigos usam a galeria anterior
+        window.location.href = /^[a-z2-9]{12}$/.test(codigo)
+            ? `/selecao/?c=${codigo}`
+            : `galeria.html?codigo=${encodeURIComponent(codigo)}`;
     });
 }
 

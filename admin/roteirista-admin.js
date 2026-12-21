@@ -53,7 +53,7 @@ document.getElementById('rtConfigForm').addEventListener('submit', async (e) => 
         preco_5: Number(document.getElementById('rtPreco5').value) || null,
     };
     const { error } = await supabase.rpc('rt_config_salvar', { p: payload });
-    if (error) { showToast('Erro ao salvar: ' + error.message, 'error'); return; }
+    if (error) { showToast(erroAmigavel(error), 'error'); return; }
     showToast('Configuracao salva!');
     loadRtConfig();
 });
@@ -65,7 +65,7 @@ document.getElementById('rtCreditoForm').addEventListener('submit', async (e) =>
     if (!email || !(qtd > 0)) return;
     const { data, error } = await supabase.rpc('rt_admin_creditar', { p_email: email, p_qtd: qtd });
     if (error) {
-        showToast(error.message.includes('nao encontrado') ? 'Nenhuma conta com esse e-mail.' : 'Erro: ' + error.message, 'error');
+        showToast(error.message.includes('nao encontrado') ? 'Nenhuma conta com esse e-mail.' : erroAmigavel(error), 'error');
         return;
     }
     showToast(`Creditos adicionados! Saldo agora: ${data}`);
@@ -88,13 +88,14 @@ async function loadRtStats() {
 async function loadRtUsuarios() {
     const tbody = document.getElementById('rtUsuariosBody');
     const { data, error } = await supabase.rpc('rt_admin_usuarios');
-    if (error || !data || data.length === 0) {
+    if (error) { falhaAoCarregar('rtUsuariosBody', error, 'loadRtUsuarios()'); return; }
+    if (!data || data.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum usuario ainda</td></tr>';
         return;
     }
     tbody.innerHTML = data.map(u => `<tr>
         <td>${esc(u.email)}</td>
-        <td><strong style="color:var(--gold);">${u.saldo}</strong></td>
+        <td><strong style="color:var(--ambar);">${u.saldo}</strong></td>
         <td>${u.roteiros}</td>
         <td>${formatCurrency(u.comprado)}</td>
         <td>${formatDate(u.criado_em)}</td>
@@ -103,7 +104,8 @@ async function loadRtUsuarios() {
 
 async function loadRtPagamentos() {
     const tbody = document.getElementById('rtPagamentosBody');
-    const { data } = await supabase.from('rt_pagamentos').select('*').order('created_at', { ascending: false }).limit(100);
+    const { data, error } = await supabase.from('rt_pagamentos').select('*').order('created_at', { ascending: false }).limit(100);
+    if (error) { falhaAoCarregar('rtPagamentosBody', error, 'loadRtPagamentos()'); return; }
     if (!data || data.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum pagamento ainda</td></tr>';
         return;

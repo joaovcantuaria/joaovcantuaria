@@ -12,7 +12,7 @@ async function loadPagamentos() {
     const tbody = document.getElementById('pgTableBody');
     const { data, error } = await supabase.from('pg_links').select('*').order('created_at', { ascending: false }).limit(200);
     if (error) {
-        tbody.innerHTML = '<tr><td colspan="6" class="empty">Rode o supabase/LINKS_PAGAMENTO.sql no Supabase primeiro.</td></tr>';
+        falhaAoCarregar('pgTableBody', error, 'loadPagamentos()');
         return;
     }
     pgLinks = data || [];
@@ -36,9 +36,9 @@ async function loadPagamentos() {
             : '<span class="badge badge-warning">Aguardando</span>';
         const podeAgir = l.status === 'aberto' && !expirado;
         return `<tr>
-            <td>${esc(l.descricao)}<br><small style="color:var(--white-dim);font-family:monospace;">${esc(l.codigo)}</small></td>
+            <td>${esc(l.descricao)}<br><small style="color:var(--texto-2);font-family:monospace;">${esc(l.codigo)}</small></td>
             <td>${esc(l.cliente_nome || '-')}</td>
-            <td>${formatCurrency(l.valor)}${l.max_parcelas > 1 ? `<br><small style="color:var(--white-dim);">ate ${l.max_parcelas}x</small>` : ''}</td>
+            <td>${formatCurrency(l.valor)}${l.max_parcelas > 1 ? `<br><small style="color:var(--texto-2);">até ${l.max_parcelas}x</small>` : ''}</td>
             <td>${status}</td>
             <td>${formatDate(l.created_at)}</td>
             <td>
@@ -54,12 +54,13 @@ const pgUrl = (codigo) => `${window.location.origin}/pagar/?c=${codigo}`;
 
 function pgWhatsApp(link) {
     const nome = (link.cliente_nome || '').split(' ')[0];
-    const msg = `Ola${nome ? ' ' + nome : ''}! Segue o link para pagamento de "${link.descricao}" (${formatCurrency(link.valor)}${link.max_parcelas > 1 ? `, em ate ${link.max_parcelas}x no cartao` : ''}):\n${pgUrl(link.codigo)}`;
+    const msg = `Olá${nome ? ' ' + nome : ''}! Segue o link para pagamento de "${link.descricao}" (${formatCurrency(link.valor)}${link.max_parcelas > 1 ? `, em até ${link.max_parcelas}x no cartão` : ''}):\n${pgUrl(link.codigo)}`;
     return `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }
 
 async function pgChamar(body) {
     const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new Error('Sua sessão expirou. Entre de novo no painel.');
     const res = await fetch(`${SUPABASE_URL}/functions/v1/${PG_FUNCAO}`, {
         method: 'POST',
         headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
@@ -99,7 +100,7 @@ document.getElementById('pgForm').addEventListener('submit', async (e) => {
         showToast('Link criado!');
         loadPagamentos();
     } catch (err) {
-        showToast(err.message, 'error');
+        showToast(erroAmigavel(err), 'error');
     } finally {
         btn.disabled = false;
         btn.innerHTML = '<i class="fas fa-link"></i> Gerar link';
@@ -116,12 +117,12 @@ function pgCopiar(i) {
 
 async function pgCancelar(i) {
     const l = pgLinks[i];
-    if (!confirm(`Cancelar o link "${l.descricao}" de ${formatCurrency(l.valor)}?\n\nO cliente nao conseguira mais pagar por ele.`)) return;
+    if (!await confirmar(`Cancelar o link "${l.descricao}" de ${formatCurrency(l.valor)}? O cliente não conseguirá mais pagar por ele.`, { ok: 'Cancelar link', perigo: true })) return;
     try {
         await pgChamar({ acao: 'cancelar', id: l.id });
         showToast('Link cancelado.');
         loadPagamentos();
     } catch (err) {
-        showToast(err.message, 'error');
+        showToast(erroAmigavel(err), 'error');
     }
 }
