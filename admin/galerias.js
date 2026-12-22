@@ -478,12 +478,12 @@ function desenharAbaClientes() {
             <td><span class="badge ${c.status === 'finalizada' ? 'badge-success' : 'badge-warning'}">${c.status === 'finalizada' ? 'Finalizada' : 'Escolhendo'}</span></td>
             <td>${c.status === 'finalizada' ? c.total_escolhidas : '-'}</td>
             <td>${c.status === 'finalizada' ? (Number(c.valor_extras) ? `<b>${formatCurrency(c.valor_extras)}</b>` : 'Nenhum') : '-'}</td>
-            <td>${formatarQuando(c.ultimo_acesso)}</td>
+            <td>${formatarQuando(c.ultimo_acesso)}${c.acessos > 1 ? `<small>${c.acessos} acessos</small>` : ''}</td>
             <td class="acoes">
                 <button type="button" class="btn-tabela" onclick="verSelecao('${c.id}')"><i class="fas fa-images"></i> Ver fotos</button>
                 <button type="button" class="tbl-btn" onclick="menuCliente('${c.id}')" aria-label="Mais opções de ${esc(c.nome)}"><i class="fas fa-ellipsis"></i></button></td>
         </tr>`).join('')}</tbody></table></div>
-        <p class="dica"><i class="fas fa-circle-info"></i> Cada pessoa tem um acesso pessoal. Se alguém trocar de celular, envie o link pessoal em <b>Mais opções</b>.</p>`;
+        <p class="dica"><i class="fas fa-circle-info"></i> Quem entrar de novo com o mesmo nome, ou com o mesmo telefone e primeiro nome, continua a própria seleção em qualquer aparelho.</p>`;
 }
 
 function menuCliente(id) {
