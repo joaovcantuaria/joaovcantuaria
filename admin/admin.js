@@ -905,6 +905,8 @@ function desenharPrevias(id, arquivos, remover, estilo = '') {
 // ========================================
 let entregaCapaFile = null;
 let entregaFotosFiles = [];
+let entregaEditando = null;   // linha do banco quando esta editando
+let entregaFotosAtuais = [];  // fotos que ja estao na entrega e continuam nela
 
 async function loadEntregas() {
     try {
@@ -922,6 +924,7 @@ async function loadEntregas() {
                 <div class="galeria-row-actions">
                     <button type="button" class="tbl-btn" onclick="copyToClipboard('${link}')" title="Copiar link" aria-label="Copiar link"><i class="fas fa-link"></i></button>
                     <a href="${link}" target="_blank" rel="noopener" class="tbl-btn" title="Visualizar" aria-label="Visualizar"><i class="fas fa-external-link-alt"></i></a>
+                    <button type="button" class="tbl-btn" onclick="editEntrega('${e.id}')" title="Editar" aria-label="Editar"><i class="fas fa-edit"></i></button>
                     <button type="button" class="tbl-btn danger" onclick="deleteEntrega('${e.id}')" aria-label="Excluir"><i class="fas fa-trash"></i></button>
                 </div>
             </div>`;
@@ -935,43 +938,56 @@ async function deleteEntrega(id) {
     showToast('Entrega excluída!'); loadEntregas();
 }
 
-async function openAddEntregaModal() {
+async function editEntrega(id) {
+    try { await openAddEntregaModal(exigir(await supabase.from('entregas').select('*').eq('id', id).single())); }
+    catch (e) { showToast(erroAmigavel(e), 'error'); }
+}
+
+async function openAddEntregaModal(atual = null) {
+    entregaEditando = atual;
+    entregaFotosAtuais = [...(atual?.fotos || [])];
     entregaCapaFile = null;
     entregaFotosFiles = [];
     const { data: clientes } = await supabase.from('usuarios').select('id, nome_completo, email').order('nome_completo');
-    const opts = (clientes || []).map(c => `<option value="${c.id}">${esc(c.nome_completo || c.email)}</option>`).join('');
+    const opts = (clientes || []).map(c => `<option value="${c.id}"${c.id === atual?.cliente_id ? ' selected' : ''}>${esc(c.nome_completo || c.email)}</option>`).join('')
+        // Vinculo com quem nao aparece na lista: mantem, para nao se perder ao salvar
+        + (atual?.cliente_id && !(clientes || []).some(c => c.id === atual.cliente_id) ? `<option value="${esc(atual.cliente_id)}" selected>Cliente vinculado atual</option>` : '');
+    const capaAtual = atual?.capa_url ? `<div class="preview-item" style="width:200px;aspect-ratio:16/9;margin-top:0.5rem;"><img src="${esc(entregaMini(atual.capa_url, 'w_400,h_225'))}" alt="Capa atual"></div>` : '';
 
-    openModal('Nova Entrega de Fotos', `<form class="modal-form" onsubmit="saveEntrega(event)">
-        <p class="aviso alerta"><i class="fas fa-lock-open"></i> A entrega libera o download das fotos em alta. Crie só depois de receber o pagamento.</p>
+    openModal(atual ? 'Editar Entrega' : 'Nova Entrega de Fotos', `<form class="modal-form" onsubmit="saveEntrega(event)">
+        ${atual ? '<p class="aviso"><i class="fas fa-link"></i> O link que você já enviou continua o mesmo e mostra as mudanças assim que você salvar.</p>' : '<p class="aviso alerta"><i class="fas fa-lock-open"></i> A entrega libera o download das fotos em alta. Crie só depois de receber o pagamento.</p>'}
         <div class="form-group">
             <label for="entregaClienteId">Cliente vinculado (para acesso pelo login)</label>
             <select id="entregaClienteId"><option value="">Nenhum (acesso somente por link)</option>${opts}</select>
         </div>
         <div class="form-row">
             <div class="form-group"><label for="entregaCliente">Nome exibido na página</label>
-                <input type="text" id="entregaCliente" required placeholder="Nome completo do cliente"></div>
-            <div class="form-group"><label for="entregaCodigo">Início do link</label>
+                <input type="text" id="entregaCliente" required placeholder="Nome completo do cliente" value="${esc(atual?.cliente_nome || '')}"></div>
+            ${atual ? `<div class="form-group"><label for="entregaCodigo">Código do link</label>
+                <input type="text" id="entregaCodigo" readonly value="${esc(atual.codigo)}">
+                <small>Não muda, para o link enviado continuar funcionando.</small></div>` : `<div class="form-group"><label for="entregaCodigo">Início do link</label>
                 <input type="text" id="entregaCodigo" required placeholder="Ex: ensaio-maria">
-                <small>Completo com letras aleatórias, para ninguém adivinhar.</small></div>
+                <small>Completo com letras aleatórias, para ninguém adivinhar.</small></div>`}
         </div>
         <div class="form-group"><label for="entregaHistoria">História do ensaio</label>
-            <textarea id="entregaHistoria" rows="3" placeholder="Conte um pouco sobre esse ensaio ou evento..."></textarea></div>
+            <textarea id="entregaHistoria" rows="3" placeholder="Conte um pouco sobre esse ensaio ou evento...">${esc(atual?.historia || '')}</textarea></div>
         <div class="form-group">
             <label>Foto de capa</label>
-            <div class="dropzone baixa" id="capaDropzone" onclick="document.getElementById('capaInput').click()"><i class="fas fa-image"></i><p>Clique ou arraste a foto de capa</p></div>
+            <div class="dropzone baixa" id="capaDropzone" onclick="document.getElementById('capaInput').click()"><i class="fas fa-image"></i><p>${atual ? 'Clique ou arraste para trocar a capa' : 'Clique ou arraste a foto de capa'}</p></div>
             <input type="file" id="capaInput" hidden accept="image/*" onchange="handleCapaFile(this.files)">
-            <div id="capaPreview"></div>
+            <div id="capaPreview">${capaAtual}</div>
         </div>
         <div class="form-group">
             <label>Fotos do álbum <span id="entregaContagem"></span></label>
-            <div class="dropzone baixa" id="fotosDropzone" onclick="document.getElementById('fotosInput').click()"><i class="fas fa-cloud-upload-alt"></i><p>Arraste as fotos ou clique para selecionar</p><small>JPG, PNG, WebP. Fotos acima de 10 MB são ajustadas sozinhas, sem perder resolução.</small></div>
+            ${atual ? '<div id="entregaAtuais"></div>' : ''}
+            <div class="dropzone baixa" id="fotosDropzone" onclick="document.getElementById('fotosInput').click()"><i class="fas fa-cloud-upload-alt"></i><p>${atual ? 'Arraste ou clique para adicionar fotos' : 'Arraste as fotos ou clique para selecionar'}</p><small>JPG, PNG, WebP. Fotos acima de 10 MB são ajustadas sozinhas, sem perder resolução.</small></div>
             <input type="file" id="fotosInput" hidden multiple accept="image/*" onchange="handleEntregaFotos(this.files); this.value=''">
             <div class="preview-grid" id="entregaPreviewGrid"></div>
         </div>
         <div id="entregaAndamento"></div>
         <div class="form-actions">
             <button type="button" class="btn-cancel" onclick="closeModal()">Cancelar</button>
-            <button type="submit" class="btn-submit" id="btnSaveEntrega">Criar entrega</button>
+            <button type="submit" class="btn-submit" id="btnSaveEntrega">${atual ? 'Salvar alterações' : 'Criar entrega'}</button>
         </div>
     </form>`, { largura: 'g' });
 
@@ -981,6 +997,31 @@ async function openAddEntregaModal() {
     });
     ligarDropzone('capaDropzone', handleCapaFile);
     ligarDropzone('fotosDropzone', handleEntregaFotos);
+    if (atual) renderEntregaAtuais();
+}
+
+const entregaMini = (id, tamanho) => `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/${tamanho},c_fill,q_70/${id}.jpg`;
+
+function renderEntregaAtuais() {
+    const n = entregaFotosAtuais.length, tirou = (entregaEditando.fotos || []).length - n;
+    document.getElementById('entregaAtuais').innerHTML = `
+        <div class="preview-grid">${entregaFotosAtuais.map((f, i) => `<div class="preview-item"><img src="${esc(entregaMini(f, 'w_200,h_200'))}" alt="Foto ${i + 1}" loading="lazy"><button type="button" class="remove-preview" onclick="tirarFotoAtual(${i})" aria-label="Tirar a foto ${i + 1}"><i class="fas fa-times"></i></button></div>`).join('')}</div>
+        <p>${tirou ? `<small>${tirou === 1 ? '1 foto sai' : `${tirou} fotos saem`} da entrega quando você salvar.</small> <button type="button" class="btn-cancel" onclick="tirarFotoAtual('desfazer')">Desfazer</button>` : ''}
+        ${n ? '<button type="button" class="btn-cancel" onclick="tirarFotoAtual(\'todas\')">Tirar todas</button>' : ''}</p>`;
+    renderEntregaContagem();
+}
+
+function tirarFotoAtual(qual) {
+    if (qual === 'todas') entregaFotosAtuais = [];
+    else if (qual === 'desfazer') entregaFotosAtuais = [...entregaEditando.fotos];
+    else entregaFotosAtuais.splice(qual, 1);
+    modalMarcarAlterado();
+    renderEntregaAtuais();
+}
+
+function renderEntregaContagem() {
+    const n = entregaFotosAtuais.length + entregaFotosFiles.length;
+    document.getElementById('entregaContagem').textContent = n ? `(${n})` : '';
 }
 
 function handleCapaFile(files) {
@@ -999,7 +1040,7 @@ function handleEntregaFotos(files) {
 
 function renderEntregaPreviews() {
     desenharPrevias('entregaPreviewGrid', entregaFotosFiles, 'removeEntregaFoto');
-    document.getElementById('entregaContagem').textContent = entregaFotosFiles.length ? `(${entregaFotosFiles.length})` : '';
+    renderEntregaContagem();
 }
 
 function removeEntregaFoto(i) {
@@ -1012,33 +1053,44 @@ async function saveEntrega(e) {
     const clienteNome = document.getElementById('entregaCliente').value.trim();
     const base = document.getElementById('entregaCodigo').value.trim().toLowerCase().normalize('NFD').replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
     if (!clienteNome || !base) { showToast('Preencha o nome e o início do link.', 'error'); return; }
-    if (!entregaCapaFile) { showToast('Selecione uma foto de capa.', 'error'); return; }
-    if (!entregaFotosFiles.length) { showToast('Selecione as fotos do álbum.', 'error'); return; }
+    const atual = entregaEditando;
+    if (!entregaCapaFile && !atual?.capa_url) { showToast('Selecione uma foto de capa.', 'error'); return; }
+    if (!entregaFotosFiles.length && !entregaFotosAtuais.length) { showToast('Selecione as fotos do álbum.', 'error'); return; }
 
     const btn = document.getElementById('btnSaveEntrega'), tela = document.getElementById('entregaAndamento');
     const memoria = memoriaEnvio('entrega-v3-' + base);
     btn.disabled = true;
     modal.travado = 'As fotos ainda estão sendo enviadas. Interromper? O que já subiu fica guardado para você continuar depois.';
     try {
-        const { ids, falhas } = await enviarLote([entregaCapaFile, ...entregaFotosFiles], 'entrega_' + base, memoria, (f, t, p) => { if (tela.isConnected) tela.innerHTML = loteHTML(f, t, p); });
+        const arquivos = entregaCapaFile ? [entregaCapaFile, ...entregaFotosFiles] : entregaFotosFiles;
+        const { ids, falhas } = !arquivos.length ? { ids: [], falhas: [] } : await enviarLote(arquivos, 'entrega_' + base, memoria, (f, t, p) => { if (tela.isConnected) tela.innerHTML = loteHTML(f, t, p); });
         if (!tela.isConnected) return;
         if (falhas.length) { tela.innerHTML = falhasHTML(falhas); btn.textContent = 'Enviar as que faltam'; return; }
 
-        const codigo = `${base}-${gerarCodigo(8)}`;
-        exigir(await supabase.from('entregas').insert([{
+        const dados = {
             cliente_nome: clienteNome,
             cliente_id: document.getElementById('entregaClienteId').value || null,
-            codigo,
             historia: document.getElementById('entregaHistoria').value.trim(),
-            capa_url: ids[0],
-            fotos: ids.slice(1)
-        }]));
+            capa_url: entregaCapaFile ? ids[0] : atual.capa_url,
+            fotos: [...entregaFotosAtuais, ...(entregaCapaFile ? ids.slice(1) : ids)]
+        };
+        if (atual) {
+            if (!exigir(await supabase.from('entregas').update(dados).eq('id', atual.id).select('id')).length) throw new Error('Esta entrega não existe mais.');
+            memoria.limpar();
+            closeModal(true);
+            loadEntregas();
+            showToast('Entrega atualizada!');
+            return;
+        }
+        const codigo = `${base}-${gerarCodigo(8)}`;
+        exigir(await supabase.from('entregas').insert([{ ...dados, codigo }]));
         memoria.limpar();
         closeModal(true);
         loadEntregas();
         copyToClipboard(`${window.location.origin}/entrega/?id=${codigo}`, `Entrega criada com ${ids.length - 1} fotos. Link copiado!`);
     } catch (err) {
-        showToast(erroAmigavel(err), 'error');
+        // O vinculo so aceita quem tem conta; clientes vindos da selecao nao tem
+        showToast(err.code === '23503' ? 'Este cliente ainda não tem login no site. Em "Cliente vinculado", escolha "Nenhum" e salve de novo: as fotos já enviadas foram guardadas.' : erroAmigavel(err), 'error');
     } finally {
         modal.travado = '';
         btn.disabled = false;
