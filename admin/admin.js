@@ -800,11 +800,15 @@ async function ajustarFoto(file) {
 
 async function uploadToCloudinary(original, tag, aoAndar = () => {}) {
     const file = await caberNoCloudinary(original);
+    // Nome proprio: o preset usa o nome do arquivo, e um segundo IMG_1204.jpg era
+    // ignorado e trocado pela foto antiga de mesmo nome que ja estava na conta
+    const publicId = `${tag}-${gerarCodigo(16)}`;
     const tentar = () => new Promise((ok, erro) => {
         const dados = new FormData();
         dados.append('file', file);
         dados.append('upload_preset', UPLOAD_PRESET);
         dados.append('tags', tag);
+        dados.append('public_id', publicId);
         const x = new XMLHttpRequest();
         x.open('POST', `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`);
         x.timeout = 300000;
@@ -1012,7 +1016,7 @@ async function saveEntrega(e) {
     if (!entregaFotosFiles.length) { showToast('Selecione as fotos do álbum.', 'error'); return; }
 
     const btn = document.getElementById('btnSaveEntrega'), tela = document.getElementById('entregaAndamento');
-    const memoria = memoriaEnvio('entrega-alta-' + base);
+    const memoria = memoriaEnvio('entrega-v3-' + base);
     btn.disabled = true;
     modal.travado = 'As fotos ainda estão sendo enviadas. Interromper? O que já subiu fica guardado para você continuar depois.';
     try {
@@ -1342,7 +1346,7 @@ async function saveBulkBackgrounds(e) {
     const prefixo = document.getElementById('bulkBgPrefixo').value.trim();
     const pasta = document.getElementById('bulkBgPasta').value.trim() || 'Geral';
     const btn = document.getElementById('btnBulkBg'), tela = document.getElementById('bulkBgAndamento');
-    const memoria = memoriaEnvio('backgrounds');
+    const memoria = memoriaEnvio('backgrounds-v3');
     btn.disabled = true;
     modal.travado = 'As imagens ainda estão sendo enviadas. Interromper?';
     try {
