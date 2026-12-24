@@ -756,7 +756,50 @@ async function saveConfiguracoes() {
 // ENVIO AO CLOUDINARY (entregas e backgrounds)
 // Varias fotos ao mesmo tempo, com nova tentativa e progresso real.
 // ========================================
-function uploadToCloudinary(file, tag, aoAndar = () => {}) {
+// O plano do Cloudinary recusa imagem acima de 10 MB ou de 25 megapixels.
+// A foto que passa disso e regravada em JPEG na maior qualidade que couber,
+// com as mesmas dimensoes. As menores sobem intactas, byte por byte.
+const CLOUD_MAX_BYTES = 10 * 1024 * 1024, CLOUD_MAX_PIXELS = 25e6;
+let filaAjuste = Promise.resolve();
+
+function caberNoCloudinary(file) {
+    if (file.size <= CLOUD_MAX_BYTES) return Promise.resolve(file);
+    // Uma por vez: cada foto aberta ocupa mais de 100 MB de memoria
+    const vez = filaAjuste.then(() => ajustarFoto(file));
+    filaAjuste = vez.catch(() => {});
+    return vez;
+}
+
+async function ajustarFoto(file) {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch { throw new Error('Não consegui abrir esta foto para ajustar o tamanho. Exporte em JPG e tente de novo.'); }
+    const canvas = document.createElement('canvas');
+    try {
+        let escala = Math.min(1, Math.sqrt(CLOUD_MAX_PIXELS / (bmp.width * bmp.height)));
+        for (; escala > 0.3; escala *= 0.85) {
+            canvas.width = Math.floor(bmp.width * escala);
+            canvas.height = Math.floor(bmp.height * escala);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+            for (const q of [1, 0.99, 0.98, 0.96, 0.94, 0.92, 0.9, 0.87, 0.84, 0.8]) {
+                const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', q));
+                if (!blob) throw new Error('Faltou memória para ajustar esta foto. Feche outras abas e tente de novo.');
+                if (blob.size <= CLOUD_MAX_BYTES) return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+            }
+        }
+        throw new Error('Foto grande demais para o limite de 10 MB');
+    } finally {
+        bmp.close();
+        canvas.width = canvas.height = 0;
+    }
+}
+
+async function uploadToCloudinary(original, tag, aoAndar = () => {}) {
+    const file = await caberNoCloudinary(original);
     const tentar = () => new Promise((ok, erro) => {
         const dados = new FormData();
         dados.append('file', file);
@@ -917,7 +960,7 @@ async function openAddEntregaModal() {
         </div>
         <div class="form-group">
             <label>Fotos do álbum <span id="entregaContagem"></span></label>
-            <div class="dropzone baixa" id="fotosDropzone" onclick="document.getElementById('fotosInput').click()"><i class="fas fa-cloud-upload-alt"></i><p>Arraste as fotos ou clique para selecionar</p><small>JPG, PNG, WebP</small></div>
+            <div class="dropzone baixa" id="fotosDropzone" onclick="document.getElementById('fotosInput').click()"><i class="fas fa-cloud-upload-alt"></i><p>Arraste as fotos ou clique para selecionar</p><small>JPG, PNG, WebP. Fotos acima de 10 MB são ajustadas sozinhas, sem perder resolução.</small></div>
             <input type="file" id="fotosInput" hidden multiple accept="image/*" onchange="handleEntregaFotos(this.files); this.value=''">
             <div class="preview-grid" id="entregaPreviewGrid"></div>
         </div>
@@ -969,7 +1012,7 @@ async function saveEntrega(e) {
     if (!entregaFotosFiles.length) { showToast('Selecione as fotos do álbum.', 'error'); return; }
 
     const btn = document.getElementById('btnSaveEntrega'), tela = document.getElementById('entregaAndamento');
-    const memoria = memoriaEnvio('entrega-' + base);
+    const memoria = memoriaEnvio('entrega-alta-' + base);
     btn.disabled = true;
     modal.travado = 'As fotos ainda estão sendo enviadas. Interromper? O que já subiu fica guardado para você continuar depois.';
     try {
